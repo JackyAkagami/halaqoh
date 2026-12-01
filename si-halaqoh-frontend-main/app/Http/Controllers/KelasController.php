@@ -21,7 +21,7 @@ class KelasController extends Controller
                 return [$years[0]['id'], $years[0]['name'] ?? '-'];
             }
         }
-        return ['e3bf1f18-7c76-460b-b2f8-96182e3be211', '2024/2025'];
+        return [null, '-'];
     }
 
     public function index(Request $request)

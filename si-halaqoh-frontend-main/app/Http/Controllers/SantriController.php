@@ -18,6 +18,16 @@ class SantriController extends Controller
 
         $items = $response->successful() ? ($response->json('data') ?? []) : [];
 
+        // Backend membatasi 100 data per halaman; ambil halaman berikutnya agar hasil import tidak "hilang" dari daftar.
+        $totalPages = $response->successful() ? (int) ($response->json('meta.total_pages') ?? 1) : 1;
+        for ($page = 2; $page <= min($totalPages, 20); $page++) {
+            $next = ApiService::getStudents(['limit' => 100, 'page' => $page]);
+            if (!$next->successful()) {
+                break;
+            }
+            $items = array_merge($items, $next->json('data') ?? []);
+        }
+
         $santri = [];
         if (is_array($items)) {
             foreach ($items as $item) {

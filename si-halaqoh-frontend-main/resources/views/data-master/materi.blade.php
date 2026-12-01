@@ -28,6 +28,12 @@
         </div>
     @endif
 
+    <div style="margin-bottom: 1.5rem; padding: 0.75rem 1rem; border-radius: 0.5rem; background-color: #eff6ff; color: #1e40af; font-size: 0.8125rem; line-height: 1.5;">
+        <strong>Fungsi menu ini:</strong> daftar materi di sini adalah kurikulum hafalan (surah) yang muncul sebagai pilihan pada menu
+        <strong>Penilaian Tahfidz</strong> milik guru saat mencatat setoran hafalan santri. Kolom <em>Urutan</em> menentukan urutan surah di daftar pilihan tersebut.
+        Progres bacaan Iqra tidak memakai materi ini; guru mencatatnya lewat menu <strong>Progres Iqra</strong>.
+    </div>
+
     <div style="display: grid; grid-template-columns: 340px 1fr; gap: 1.5rem; align-items: start;">
         <!-- Form Materi -->
         <div style="background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 0.75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">

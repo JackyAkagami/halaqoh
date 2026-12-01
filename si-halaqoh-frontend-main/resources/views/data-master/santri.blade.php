@@ -20,6 +20,55 @@
         </div>
     @endif
 
+    @if($errors->has('import'))
+        <div style="margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 0.5rem; background-color: #fef2f2; color: #b91c1c; font-size: 0.875rem;">
+            {{ $errors->first('import') }}
+        </div>
+    @endif
+
+    @if(session('import_summary'))
+        <div style="margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 0.5rem; background-color: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.8125rem;">
+            <p style="margin: 0; font-weight: 600;">
+                Hasil import: {{ session('import_summary')['berhasil'] }} berhasil, {{ session('import_summary')['dilewati'] }} dilewati.
+            </p>
+            @if(session('import_report'))
+                <ul style="margin: 0.5rem 0 0 0; padding-left: 1.25rem; line-height: 1.6;">
+                    @foreach(session('import_report') as $line)
+                        <li>{{ $line }}</li>
+                    @endforeach
+                </ul>
+                <p style="margin: 0.5rem 0 0 0;">Perbaiki baris yang bermasalah di file Anda, lalu import ulang hanya baris tersebut.</p>
+            @endif
+        </div>
+    @endif
+
+    <details style="background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 0.75rem; padding: 1rem 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 2px rgba(0,0,0,0.05);"
+        @if($errors->has('import') || session('import_summary')) open @endif>
+        <summary style="font-size: 1rem; font-weight: 600; color: #1f2937; cursor: pointer;">Import Banyak Santri dari Excel (CSV)</summary>
+
+        <div style="margin-top: 1rem; display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.8125rem; color: #4b5563; line-height: 1.6;">
+            <ol style="margin: 0; padding-left: 1.25rem;">
+                <li>Unduh template, lalu buka di Excel dan <strong>hapus dua baris CONTOH</strong>.</li>
+                <li>Isi satu santri per baris. Kolom wajib: <strong>nis, nama, jenis_kelamin</strong> (L atau P). Format tanggal lahir: <code>YYYY-MM-DD</code> atau <code>DD/MM/YYYY</code>.</li>
+                <li>Agar angka nol di depan NIS/NISN dan nomor HP tidak hilang, ubah format kolomnya menjadi <strong>Teks</strong> sebelum mengisi.</li>
+                <li>Simpan: <em>File &gt; Simpan Sebagai &gt; CSV (Comma/Semicolon delimited)</em>, lalu unggah di bawah ini. Maksimal {{ \App\Support\StudentCsv::MAX_ROWS }} santri per file.</li>
+            </ol>
+
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                <a href="/data-master/santri/template"
+                    style="padding: 0.5rem 0.875rem; font-size: 0.8125rem; font-weight: 600; color: #1d4ed8; background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 0.5rem; text-decoration: none;">Unduh Template CSV</a>
+
+                <form method="POST" action="/data-master/santri/import" enctype="multipart/form-data"
+                    style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0;">
+                    @csrf
+                    <input type="file" name="file" accept=".csv,.txt,text/csv" required style="font-size: 0.8125rem;">
+                    <button type="submit"
+                        style="padding: 0.5rem 0.875rem; font-size: 0.8125rem; font-weight: 600; color: #ffffff; background-color: #16a34a; border: none; border-radius: 0.5rem; cursor: pointer;">Import Santri</button>
+                </form>
+            </div>
+        </div>
+    </details>
+
     <div style="display: grid; grid-template-columns: 340px 1fr; gap: 1.5rem; align-items: start;">
         <!-- Form Input Santri -->
         <div style="background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 0.75rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">

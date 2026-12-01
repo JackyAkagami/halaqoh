@@ -2,88 +2,74 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesHalaqohContext;
 use App\Services\ApiService;
 use Illuminate\Http\Request;
 
 class HalaqohMemberController extends Controller
 {
-    private function getContext(): array
+    use ResolvesHalaqohContext;
+
+    /**
+     * Peta santri => kelompok yang sudah diikutinya pada periode berjalan.
+     *
+     * @return array<string, array{nama:string, groups: array<int, array{id:string, name:string}>}>
+     */
+    private function assignedStudents(array $groups): array
     {
-        $yearId = 'e3bf1f18-7c76-460b-b2f8-96182e3be211';
-        $semesterId = '1dc6d41a-28cd-4a39-8f68-8eda596d39c2';
-
-        $resY = ApiService::getAcademicYears(['limit' => 20]);
-        if ($resY->successful()) {
-            foreach ($resY->json('data') ?? [] as $y) {
-                if (!empty($y['is_active'])) {
-                    $yearId = $y['id'];
-                    break;
-                }
+        $assigned = [];
+        foreach ($groups as $g) {
+            foreach ($this->membersOf($g['id']) as $m) {
+                $assigned[$m['student_id']]['nama'] = $m['nama'];
+                $assigned[$m['student_id']]['groups'][] = ['id' => $g['id'], 'name' => $g['name'] ?? '-'];
             }
         }
-
-        $resS = ApiService::getSemesters(['academic_year_id' => $yearId, 'limit' => 20]);
-        if ($resS->successful()) {
-            $semesters = $resS->json('data') ?? [];
-            if (!empty($semesters[0]['id'])) {
-                $semesterId = $semesters[0]['id'];
-            }
-        }
-
-        return [$yearId, $semesterId];
+        return $assigned;
     }
 
     public function index(Request $request)
     {
-        [$yearId, $semesterId] = $this->getContext();
-        
-        // Ambil daftar halaqoh
-        $resHalaqoh = ApiService::getHalaqoh([
-            'academic_year_id' => $yearId,
-            'semester_id' => $semesterId,
-            'limit' => 100,
-        ]);
-        $halaqohList = $resHalaqoh->successful() ? ($resHalaqoh->json('data') ?? []) : [];
+        // Hanya kelompok pada tahun ajaran & semester berjalan (tanpa fallback ke semua periode,
+        // karena aturan "satu santri satu kelompok" berlaku per semester).
+        $halaqohList = $this->visibleGroups(false);
 
-        $selectedHalaqohId = $request->query('halaqoh_id');
-        if (!$selectedHalaqohId && !empty($halaqohList[0]['id'])) {
-            $selectedHalaqohId = $halaqohList[0]['id'];
-        }
+        $selected = $this->pickGroup($halaqohList, $request->query('halaqoh_id'));
+        $selectedHalaqohId = $selected['id'] ?? null;
 
-        // Ambil anggota halaqoh terpilih
-        $members = [];
-        $memberStudentIds = [];
-        if ($selectedHalaqohId) {
-            $resMembers = ApiService::getHalaqohMembers($selectedHalaqohId, ['limit' => 100]);
-            if ($resMembers->successful()) {
-                foreach ($resMembers->json('data') ?? [] as $m) {
-                    $st = $m['student'] ?? [];
-                    if (!empty($st['id'])) {
-                        $memberStudentIds[] = $st['id'];
-                        $members[] = [
-                            'student_id' => $st['id'],
-                            'nis' => $st['nis'] ?? '-',
-                            'nama' => $st['full_name'] ?? '-',
-                            'joined_at' => $m['joined_at'] ?? '-',
-                        ];
+        $members = $selectedHalaqohId ? $this->membersOf($selectedHalaqohId) : [];
+        $assigned = $this->assignedStudents($halaqohList);
+
+        // Santri yang belum punya kelompok di semester ini = satu-satunya yang boleh dialokasikan.
+        $availableStudents = [];
+        $assignedElsewhere = [];
+        foreach ($this->fetchAll(fn ($p) => ApiService::getStudents($p)) as $s) {
+            if (empty($s['id'])) {
+                continue;
+            }
+
+            $row = [
+                'id' => $s['id'],
+                'nama' => $s['full_name'] ?? '-',
+                'nis' => $s['nis'] ?? '-',
+            ];
+
+            if (isset($assigned[$s['id']])) {
+                $inSelected = false;
+                $otherNames = [];
+                foreach ($assigned[$s['id']]['groups'] as $g) {
+                    if ($g['id'] === $selectedHalaqohId) {
+                        $inSelected = true;
+                    } else {
+                        $otherNames[] = $g['name'];
                     }
                 }
-            }
-        }
-
-        // Ambil semua santri untuk dropdown alokasi anggota baru
-        $resStudents = ApiService::getStudents(['limit' => 200]);
-        $availableStudents = [];
-        if ($resStudents->successful()) {
-            foreach ($resStudents->json('data') ?? [] as $s) {
-                if (!in_array($s['id'], $memberStudentIds)) {
-                    $availableStudents[] = [
-                        'id' => $s['id'],
-                        'nama' => $s['full_name'] ?? '-',
-                        'nis' => $s['nis'] ?? '-',
-                    ];
+                if (!$inSelected && $otherNames) {
+                    $assignedElsewhere[] = $row + ['halaqoh' => implode(', ', $otherNames)];
                 }
+                continue;
             }
+
+            $availableStudents[] = $row;
         }
 
         return view('data-master.halaqoh-members', array_merge($this->getAuthUser(), [
@@ -91,6 +77,7 @@ class HalaqohMemberController extends Controller
             'selectedHalaqohId' => $selectedHalaqohId,
             'members' => $members,
             'availableStudents' => $availableStudents,
+            'assignedElsewhere' => $assignedElsewhere,
         ]));
     }
 
@@ -102,15 +89,42 @@ class HalaqohMemberController extends Controller
             'student_ids.*' => 'uuid',
         ]);
 
+        // Aturan bisnis: satu santri hanya boleh berada di satu kelompok per semester.
+        // Backend belum menegakkan aturan ini (hanya cek pasangan kelompok+santri), jadi dijaga di sini.
+        $groups = $this->visibleGroups(false);
+        if (!in_array($data['halaqoh_id'], array_column($groups, 'id'), true)) {
+            return back()->withErrors(['error' => 'Kelompok halaqoh tidak ditemukan pada semester berjalan. Muat ulang halaman lalu pilih kelompok lagi.']);
+        }
+
+        $assigned = $this->assignedStudents($groups);
+        $conflicts = [];
+        foreach ($data['student_ids'] as $studentId) {
+            foreach ($assigned[$studentId]['groups'] ?? [] as $g) {
+                if ($g['id'] !== $data['halaqoh_id']) {
+                    $conflicts[] = ($assigned[$studentId]['nama'] ?? 'Santri') . ' sudah tergabung di ' . $g['name'];
+                }
+            }
+        }
+
+        if ($conflicts) {
+            return back()->withErrors([
+                'error' => implode('; ', array_unique($conflicts))
+                    . '. Satu santri hanya boleh berada di satu kelompok halaqoh per semester; keluarkan dulu dari kelompok asalnya jika ingin memindahkan.',
+            ]);
+        }
+
         $res = ApiService::addHalaqohMembers($data['halaqoh_id'], $data['student_ids']);
+
+        if ($res->status() === 401) {
+            return $this->sessionExpiredRedirect();
+        }
 
         if ($res->successful()) {
             return redirect('/data-master/halaqoh-members?halaqoh_id=' . $data['halaqoh_id'])
                 ->with('sukses', 'Santri berhasil dialokasikan ke kelompok halaqoh.');
         }
 
-        $msg = $res->json('message') ?? 'Gagal menambahkan anggota.';
-        return back()->withErrors(['error' => $msg]);
+        return back()->withErrors(['error' => $this->apiFailure($res, 'Gagal menambahkan anggota.')]);
     }
 
     public function destroy(Request $request, $halaqohId, $studentId)

@@ -1,72 +1,126 @@
 @extends('layouts.dashboard')
-@section('title', 'Rapor - ' . $santri['nama'])
+@section('title', 'Rapor - ' . ($rapor['student']['name'] ?? 'Santri'))
 
 @section('content')
+    <style>
+        @page { size: A4; margin: 14mm; }
+        .rapor-doc { font-family: "Times New Roman", Times, serif; color: #000; font-size: 13px; line-height: 1.45; }
+        .rapor-doc table { width: 100%; border-collapse: collapse; }
+        .rapor-doc .grid-tabel th, .rapor-doc .grid-tabel td { border: 1px solid #000; padding: 4px 8px; vertical-align: top; }
+        .rapor-doc .grid-tabel th { background: #f3f4f6; text-align: center; }
+        .rapor-doc .identitas td { border: 0; padding: 1px 4px; vertical-align: top; }
+        .rapor-doc .kop { min-height: 96px; margin-bottom: 14px; border: 2px dashed #9ca3af; color: #9ca3af; display: flex; align-items: center; justify-content: center; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }
+        .rapor-doc .baris-terpilih td { background: #e5e7eb !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .rapor-doc .tengah { text-align: center; }
+        @media print {
+            html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+            body * { visibility: hidden !important; }
+            #area-rapor, #area-rapor * { visibility: visible !important; }
+            #area-rapor { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
+            .rapor-doc .kop { border-color: transparent; color: transparent; }
+        }
+    </style>
+
+    @php
+        $balik = '/kepsek/rapor?' . http_build_query(array_filter(['semester_id' => $semesterId, 'halaqoh_id' => $halaqohId]));
+    @endphp
+
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 print:hidden">
-        <a href="/kepsek/rapor" class="text-sm font-medium text-blue-600 hover:underline">← Kembali ke daftar</a>
-        <button onclick="window.print()" class="px-5 py-2.5 text-base font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Cetak Rapor</button>
+        <a href="{{ $balik }}" class="text-sm font-medium text-blue-600 hover:underline">← Kembali ke daftar</a>
+        @if($rapor['ok'])
+            <button type="button" onclick="window.print()" class="px-5 py-2.5 text-base font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Cetak / Simpan PDF</button>
+        @endif
     </div>
 
-    <div class="bg-white border border-gray-200 rounded-xl p-6 sm:p-8 max-w-2xl mx-auto print:border-0">
-        <div class="text-center border-b border-gray-200 pb-4 mb-6">
-            <h1 class="text-lg font-bold">RAPOR PENILAIAN HALAQOH</h1>
-            <p class="text-gray-500 text-sm">MI Assa'adatul Abadiyah</p>
-            <p class="text-gray-500 text-sm">Semester Gasal Tahun Ajaran 2026/2027</p>
+    @if(!$rapor['ok'])
+        <div class="bg-white border border-gray-200 rounded-xl p-8 text-center max-w-2xl mx-auto">
+            <p class="text-gray-700 font-medium">Rapor belum dapat ditampilkan.</p>
+            <p class="text-gray-500 text-sm mt-1">{{ $rapor['pesan'] }}</p>
         </div>
-
-        <div class="grid grid-cols-2 gap-y-2 text-sm mb-6">
-            <p class="text-gray-500">Nama Santri</p>
-            <p class="font-medium">{{ $santri['nama'] }}</p>
-            <p class="text-gray-500">Kelas</p>
-            <p class="font-medium">{{ $santri['kelas'] }}</p>
-            <p class="text-gray-500">Kelompok Halaqoh</p>
-            <p class="font-medium">{{ $santri['halaqoh'] }}</p>
-        </div>
-
-        <div class="grid grid-cols-2 gap-4 mb-6">
-            <div class="border border-gray-200 rounded-lg p-4 text-center">
-                <p class="text-gray-500 text-sm mb-1">Rata-rata Nilai</p>
-                <p class="text-3xl font-bold">{{ $santri['rataRata'] ?? '—' }}</p>
-                <p class="text-sm text-gray-500 mt-1">Predikat {{ $santri['predikat'] ?? '—' }}</p>
+    @else
+        @if(count($rapor['kurang']) > 0)
+            <div class="mb-4 max-w-3xl mx-auto px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm print:hidden">
+                <p class="font-medium">Nilai belum lengkap, jadi Jumlah Nilai dan keputusan belum dihitung.</p>
+                <p class="mt-1">Belum ada nilai: {{ implode(', ', $rapor['kurang']) }}.</p>
             </div>
-            <div class="border border-gray-200 rounded-lg p-4 text-center">
-                <p class="text-gray-500 text-sm mb-1">Kehadiran</p>
-                <p class="text-3xl font-bold">{{ $santri['persenHadir'] !== null ? $santri['persenHadir'].'%' : '—' }}</p>
-                <p class="text-sm text-gray-500 mt-1">{{ $santri['totalHadir'] }} dari {{ $santri['totalPertemuan'] }} pertemuan</p>
-            </div>
-        </div>
+        @endif
 
-        <div>
-            <h2 class="font-semibold text-sm mb-3">Riwayat Penilaian</h2>
-            @if(count($santri['riwayatNilai']) === 0)
-                <p class="text-gray-500 text-sm">Belum ada nilai tercatat.</p>
-            @else
-                <table class="w-full text-left text-sm">
-                    <thead>
-                        <tr class="text-gray-500 border-b border-gray-200">
-                            <th class="py-2 font-medium">Tanggal</th>
-                            <th class="py-2 font-medium">Nilai</th>
-                            <th class="py-2 font-medium text-right">Predikat</th>
+        <div id="area-rapor" class="rapor-doc bg-white border border-gray-200 rounded-xl p-6 sm:p-10 max-w-3xl mx-auto">
+            <div class="kop">Tempat kop surat (akan diisi dari sekolah)</div>
+
+            <h1 class="tengah" style="font-size: 16px; font-weight: 700; margin: 0;">{{ $judul }}</h1>
+            <p class="tengah" style="margin: 2px 0 14px 0;">{{ $rapor['academic']['semester'] ?? '-' }}, Tahun Ajaran {{ $rapor['academic']['academic_year'] ?? '-' }}</p>
+
+            <table class="identitas" style="margin-bottom: 14px;">
+                <tr><td style="width: 150px;">Nama Siswa</td><td style="width: 12px;">:</td><td>{{ $rapor['student']['name'] ?? '-' }}</td></tr>
+                <tr><td>Halaqoh</td><td>:</td><td>{{ $namaHalaqoh ?: '-' }}</td></tr>
+                <tr><td>Guru Halaqoh</td><td>:</td><td>{{ $namaGuru ?: '-' }}</td></tr>
+                <tr><td>Waktu Munaqosyah</td><td>:</td><td>{{ $waktuMunaqosyah ?: '-' }}</td></tr>
+                <tr><td>Penguji</td><td>:</td><td>..............................................................</td></tr>
+            </table>
+
+            <table class="grid-tabel" style="margin-bottom: 16px;">
+                <thead>
+                    <tr>
+                        <th style="width: 40px;">No</th>
+                        <th>Aspek</th>
+                        <th style="width: 80px;">Bobot</th>
+                        <th style="width: 80px;">Nilai</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($rapor['aspek'] as $a)
+                        <tr>
+                            <td class="tengah">{{ $a['no'] }}</td>
+                            <td>{{ $a['label'] }}</td>
+                            <td class="tengah">{{ $a['bobot'] }}</td>
+                            <td class="tengah">{{ $a['nilai'] !== null ? \App\Support\Munaqosyah::angka($a['nilai']) : '-' }}</td>
                         </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100">
-                        @foreach($santri['riwayatNilai'] as $r)
-                            <tr>
-                                <td class="py-2 text-gray-500">{{ \Carbon\Carbon::parse($r['tanggal'])->format('d/m/Y') }}</td>
-                                <td class="py-2">{{ $r['nilai'] }}</td>
-                                <td class="py-2 text-right font-medium">{{ $r['predikat'] }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            @endif
-        </div>
+                    @endforeach
+                    <tr>
+                        <td colspan="3" style="text-align: right; font-weight: 700;">Jumlah Nilai</td>
+                        <td class="tengah" style="font-weight: 700;">{{ $rapor['jumlah'] !== null ? \App\Support\Munaqosyah::angka($rapor['jumlah']) : '-' }}</td>
+                    </tr>
+                </tbody>
+            </table>
 
-        <div class="mt-10 flex justify-end text-sm">
-            <div class="text-center">
-                <p class="text-gray-500 mb-16">Kepala Sekolah</p>
-                <p class="font-medium border-t border-gray-400 pt-1">MI Assa'adatul Abadiyah</p>
-            </div>
+            <table class="grid-tabel" style="margin-bottom: 14px;">
+                <thead>
+                    <tr>
+                        <th style="width: 130px;">Rentang</th>
+                        <th style="width: 150px;">Predikat</th>
+                        <th>Keputusan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($keputusan as $i => $k)
+                        <tr @if($rapor['indeks'] === $i) class="baris-terpilih" @endif>
+                            <td class="tengah">@if($rapor['indeks'] === $i)&#10004; @endif{{ $k['rentang'] }}</td>
+                            <td class="tengah">{{ $k['predikat'] }}</td>
+                            <td>{{ $k['keputusan'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+
+            <p style="margin: 0 0 6px 0;">Berdasarkan hasil ujian di atas, siswa dinyatakan:
+                <strong>Naik ke level ..............................................</strong> / <strong>Tidak Naik</strong></p>
+
+            <p style="text-align: right; margin: 22px 0 0 0;">{{ $kotaCetak }}, {{ $tanggalCetak }}</p>
+            <table style="margin-top: 4px;">
+                <tr>
+                    <td class="tengah" style="width: 50%; vertical-align: top;">
+                        Mengetahui,<br>Kepala Madrasah,
+                        <div style="height: 70px;"></div>
+                        ( ............................................ )
+                    </td>
+                    <td class="tengah" style="width: 50%; vertical-align: top;">
+                        <br>Penguji,
+                        <div style="height: 70px;"></div>
+                        ( ............................................ )
+                    </td>
+                </tr>
+            </table>
         </div>
-    </div>
+    @endif
 @endsection

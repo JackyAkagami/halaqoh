@@ -9,6 +9,8 @@ use App\Http\Controllers\IqraProgressController;
 use App\Http\Controllers\TahfidzAssessmentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SantriController;
+use App\Http\Controllers\ProfilController;
+use App\Http\Controllers\SantriImportController;
 use App\Http\Controllers\KelasController;
 use App\Http\Controllers\MateriController;
 use App\Http\Controllers\HalaqohController;
@@ -29,12 +31,15 @@ Route::middleware(\App\Http\Middleware\EnsureApiAuthenticated::class)->group(fun
     Route::get('/dashboard-admin', [AdminDashboardController::class, 'index']);
 
     Route::get('/dashboard-guru', [GuruDashboardController::class, 'index']);
+    Route::get('/profil', [ProfilController::class, 'show']);
 
     Route::get('/dashboard-kepsek', [KepsekController::class, 'lihatData']);
     Route::get('/kepsek/rapor', [KepsekController::class, 'rapor']);
-    Route::get('/kepsek/rapor/{nama}', [KepsekController::class, 'raporDetail']);
+    Route::get('/kepsek/rapor/{id}', [KepsekController::class, 'raporDetail'])->whereUuid('id');
 
     Route::get('/data-master/santri', [SantriController::class, 'index']);
+    Route::get('/data-master/santri/template', [SantriImportController::class, 'template']);
+    Route::post('/data-master/santri/import', [SantriImportController::class, 'import']);
     Route::post('/data-master/santri', [SantriController::class, 'store']);
     Route::put('/data-master/santri/{id}', [SantriController::class, 'update']);
     Route::delete('/data-master/santri/{id}', [SantriController::class, 'destroy']);
@@ -62,6 +67,7 @@ Route::middleware(\App\Http\Middleware\EnsureApiAuthenticated::class)->group(fun
     Route::get('/data-master/halaqoh', [HalaqohController::class, 'index']);
     Route::post('/data-master/halaqoh', [HalaqohController::class, 'store']);
     Route::put('/data-master/halaqoh/{id}', [HalaqohController::class, 'update']);
+    Route::put('/data-master/halaqoh/{id}/status', [HalaqohController::class, 'toggleStatus'])->whereUuid('id');
     Route::delete('/data-master/halaqoh/{id}', [HalaqohController::class, 'destroy']);
 
     Route::get('/data-master/halaqoh-members', [HalaqohMemberController::class, 'index']);
@@ -77,10 +83,15 @@ Route::middleware(\App\Http\Middleware\EnsureApiAuthenticated::class)->group(fun
 
     Route::get('/guru/nilai', [NilaiController::class, 'index']);
     Route::post('/guru/nilai', [NilaiController::class, 'store']);
+    Route::delete('/guru/nilai/{id}', [NilaiController::class, 'destroy'])->whereUuid('id');
 
     Route::get('/guru/iqra', [IqraProgressController::class, 'index']);
     Route::post('/guru/iqra', [IqraProgressController::class, 'store']);
+    Route::put('/guru/iqra/{id}', [IqraProgressController::class, 'update'])->whereUuid('id');
+    Route::delete('/guru/iqra/{id}', [IqraProgressController::class, 'destroy'])->whereUuid('id');
 
     Route::get('/guru/tahfidz', [TahfidzAssessmentController::class, 'index']);
     Route::post('/guru/tahfidz', [TahfidzAssessmentController::class, 'store']);
+    Route::put('/guru/tahfidz/{id}', [TahfidzAssessmentController::class, 'update'])->whereUuid('id');
+    Route::delete('/guru/tahfidz/{id}', [TahfidzAssessmentController::class, 'destroy'])->whereUuid('id');
 });

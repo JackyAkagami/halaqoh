@@ -248,6 +248,11 @@ class ApiService
         return self::client()->post('/attendance/bulk', ['items' => $items]);
     }
 
+    public static function updateAttendance(string $id, array $data)
+    {
+        return self::client()->put("/attendance/{$id}", $data);
+    }
+
     public static function getIqraProgress(array $params = [])
     {
         return self::client()->get('/iqra/progress', $params);
@@ -256,6 +261,11 @@ class ApiService
     public static function createIqraProgress(array $data)
     {
         return self::client()->post('/iqra/progress', $data);
+    }
+
+    public static function deleteIqraProgress(string $id)
+    {
+        return self::client()->delete("/iqra/progress/{$id}");
     }
 
     public static function updateIqraProgress(string $id, array $data)
@@ -288,6 +298,16 @@ class ApiService
         return self::client()->post('/assessments/bulk', ['items' => $items]);
     }
 
+    public static function deleteAssessment(string $id)
+    {
+        return self::client()->delete("/assessments/{$id}");
+    }
+
+    public static function updateAssessment(string $id, array $data)
+    {
+        return self::client()->put("/assessments/{$id}", $data);
+    }
+
     public static function getTahfidzAssessments(array $params = [])
     {
         return self::client()->get('/tahfidz/assessments', $params);
@@ -303,9 +323,24 @@ class ApiService
         return self::client()->post('/tahfidz/assessments/bulk', ['items' => $items]);
     }
 
+    public static function deleteTahfidzAssessment(string $id)
+    {
+        return self::client()->delete("/tahfidz/assessments/{$id}");
+    }
+
+    public static function updateTahfidzAssessment(string $id, array $data)
+    {
+        return self::client()->put("/tahfidz/assessments/{$id}", $data);
+    }
+
     public static function getStudentReport(string $studentId)
     {
         return self::client()->get("/reports/students/{$studentId}");
+    }
+
+    public static function getStudentReportForSemester(string $studentId, string $semesterId)
+    {
+        return self::client()->get("/reports/students/{$studentId}/semester/{$semesterId}");
     }
 
     public static function getTahfidzMaterials(array $params = [])

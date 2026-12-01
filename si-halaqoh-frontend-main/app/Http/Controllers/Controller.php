@@ -26,13 +26,32 @@ class Controller extends BaseController
         };
 
         $userName = session('user.full_name', 'Pengguna');
-        $initials = strtoupper(substr(preg_replace('/[^a-zA-Z]/', '', $userName) ?: 'U', 0, 2));
+        $initials = $this->initialsOf($userName);
+
+        $roleLower = match ($role) {
+            'kepsek' => 'kepala sekolah',
+            default => $role,
+        };
 
         return [
             'role' => $role,
             'userName' => $userName,
             'userRoleLabel' => $roleLabel,
+            'userRoleLower' => $roleLower,
             'userInitials' => $initials,
         ];
+    }
+
+    /** Inisial dari dua kata pertama ("Dimas Pratama" -> DP); satu kata -> dua huruf pertama ("Admin" -> AD). */
+    protected function initialsOf(string $name): string
+    {
+        $words = preg_split('/\s+/u', trim(preg_replace('/[^\p{L}\s]/u', ' ', $name)), -1, PREG_SPLIT_NO_EMPTY);
+        if (!$words) {
+            return 'U';
+        }
+        if (count($words) >= 2) {
+            return mb_strtoupper(mb_substr($words[0], 0, 1) . mb_substr($words[1], 0, 1));
+        }
+        return mb_strtoupper(mb_substr($words[0], 0, 2));
     }
 }

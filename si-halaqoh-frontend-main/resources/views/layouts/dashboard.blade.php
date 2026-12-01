@@ -9,13 +9,13 @@
 <body class="bg-gray-50 text-gray-900" x-data="{ sidebarOpen: false }">
 
     <div class="flex items-center justify-between bg-white border-b border-gray-200 px-4 py-3 sticky top-0 z-30 print:hidden">
-        <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-lg bg-green-600 flex items-center justify-center font-bold text-white text-sm">MI</div>
-            <div>
-                <p class="font-semibold leading-tight">SI Halaqoh</p>
-                <p class="text-xs text-gray-500 leading-tight hidden sm:block">Assa'adatul Abadiyah</p>
+        <a href="/profil" class="flex items-center gap-2 min-w-0" title="Lihat profil">
+            <div class="w-8 h-8 shrink-0 rounded-full bg-green-600 flex items-center justify-center font-bold text-white text-sm">{{ $userInitials ?? 'U' }}</div>
+            <div class="min-w-0">
+                <p class="font-semibold leading-tight truncate max-w-[60vw]">{{ $userName ?? 'Pengguna' }}</p>
+                <p class="text-xs text-gray-500 leading-tight">{{ $userRoleLower ?? '' }}</p>
             </div>
-        </div>
+        </a>
         <button @click="sidebarOpen = true" class="p-2 text-gray-600 hover:text-gray-900">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
@@ -30,13 +30,13 @@
         :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
     >
         <div class="flex items-center justify-between mb-8">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-lg bg-green-600 flex items-center justify-center font-bold text-white text-sm">MI</div>
-                <div>
-                    <p class="font-semibold leading-tight">SI Halaqoh</p>
-                    <p class="text-xs text-gray-500 leading-tight">Assa'adatul Abadiyah</p>
+            <a href="/profil" class="flex items-center gap-3 min-w-0" title="Lihat profil">
+                <div class="w-10 h-10 shrink-0 rounded-full bg-green-600 flex items-center justify-center font-bold text-white text-sm">{{ $userInitials ?? 'U' }}</div>
+                <div class="min-w-0">
+                    <p class="font-semibold leading-tight truncate">{{ $userName ?? 'Pengguna' }}</p>
+                    <p class="text-xs text-gray-500 leading-tight">{{ $userRoleLower ?? '' }}</p>
                 </div>
-            </div>
+            </a>
             <button @click="sidebarOpen = false" class="text-gray-400 hover:text-gray-700">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -81,12 +81,18 @@
         </nav>
 
         <div class="flex items-center gap-3 border-t border-gray-200 pt-4 mt-4">
-            <div class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-sm font-semibold">{{ $userInitials ?? 'U' }}</div>
-            <div class="flex-1">
-                <p class="text-sm font-semibold leading-tight">{{ $userName ?? 'User' }}</p>
-                <p class="text-xs text-gray-500 leading-tight">{{ $userRoleLabel ?? '' }}</p>
-            </div>
-            <a href="/login" class="text-gray-400 hover:text-red-500 text-xs">Keluar</a>
+            <a href="/profil" title="Lihat profil"
+                class="flex items-center gap-3 flex-1 min-w-0 rounded-lg p-1 -m-1 transition {{ request()->is('profil') ? 'bg-green-50' : 'hover:bg-gray-50' }}">
+                <div class="w-10 h-10 shrink-0 rounded-full bg-gray-100 flex items-center justify-center text-sm font-semibold">{{ $userInitials ?? 'U' }}</div>
+                <div class="min-w-0">
+                    <p class="text-sm font-semibold leading-tight truncate">{{ $userName ?? 'User' }}</p>
+                    <p class="text-xs text-gray-500 leading-tight">{{ $userRoleLabel ?? '' }}</p>
+                </div>
+            </a>
+            <form method="POST" action="/logout" class="m-0">
+                @csrf
+                <button type="submit" class="text-gray-400 hover:text-red-500 text-xs">Keluar</button>
+            </form>
         </div>
     </aside>
 

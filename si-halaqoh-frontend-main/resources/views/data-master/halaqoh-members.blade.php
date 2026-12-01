@@ -47,7 +47,7 @@
             <h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 1rem 0;">Tambah Santri ke Halaqoh</h2>
             
             @if(count($availableStudents) === 0)
-                <p style="font-size: 0.8125rem; color: #6b7280; line-height: 1.5;">Semua santri yang terdaftar telah dimasukkan ke dalam kelompok ini atau belum ada santri lain di database.</p>
+                <p style="font-size: 0.8125rem; color: #6b7280; line-height: 1.5;">Tidak ada santri yang tersedia: semua santri sudah punya kelompok halaqoh pada semester ini, atau belum ada data santri.</p>
             @else
                 <form method="POST" action="/data-master/halaqoh-members" style="display: flex; flex-direction: column; gap: 0.875rem;">
                     @csrf
@@ -72,6 +72,24 @@
                         + Masukkan ke Halaqoh
                     </button>
                 </form>
+            @endif
+
+            @if(count($assignedElsewhere ?? []) > 0)
+                <details style="margin-top: 1rem; border-top: 1px solid #f3f4f6; padding-top: 0.75rem;">
+                    <summary style="font-size: 0.8125rem; font-weight: 600; color: #6b7280; cursor: pointer;">
+                        Sudah di kelompok lain ({{ count($assignedElsewhere) }})
+                    </summary>
+                    <p style="font-size: 0.75rem; color: #6b7280; line-height: 1.5; margin: 0.5rem 0;">
+                        Satu santri hanya boleh di satu kelompok per semester. Untuk memindahkan, keluarkan dulu dari kelompok asalnya.
+                    </p>
+                    <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem;">
+                        @foreach($assignedElsewhere as $s)
+                            <li style="font-size: 0.8125rem; color: #4b5563;">
+                                {{ $s['nama'] }} <span style="color: #9ca3af;">&middot; {{ $s['halaqoh'] }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
             @endif
         </div>
 

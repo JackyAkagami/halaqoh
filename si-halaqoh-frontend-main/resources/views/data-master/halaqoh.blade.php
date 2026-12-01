@@ -66,6 +66,7 @@
                         <label style="display: block; font-size: 0.8125rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Guru Pembimbing Saat Ini</label>
                         <input type="text" value="{{ $editData['guru'] ?? '-' }}" disabled
                             style="width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; font-size: 0.875rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background-color: #f9fafb; color: #6b7280;">
+                        <p style="font-size: 0.75rem; color: #9ca3af; margin: 0.25rem 0 0 0;">Guru pembimbing belum dapat diubah dari aplikasi ini; perubahannya menunggu dukungan di server (backend).</p>
                     </div>
                 @endif
 
@@ -122,7 +123,14 @@
                                     </td>
                                     <td style="padding: 0.75rem 0.5rem; text-align: right;">
                                         <a href="/data-master/halaqoh?edit={{ $id }}" style="color: #2563eb; font-weight: 600; text-decoration: none; margin-right: 0.5rem;">Edit</a>
-                                        <form method="POST" action="/data-master/halaqoh/{{ $id }}" style="display: inline;" onsubmit="return confirm('Hapus halaqoh {{ $h['nama'] }}?')">
+                                        <form method="POST" action="/data-master/halaqoh/{{ $id }}/status" data-nama="{{ $h['nama'] }}" data-aktif="{{ $h['is_active'] ? '1' : '0' }}" style="display: inline; margin-right: 0.5rem;"
+                                            onsubmit="return this.dataset.aktif === '1' ? confirm('Nonaktifkan halaqoh ' + this.dataset.nama + '? Halaqoh ini tidak muncul lagi di halaman guru, riwayatnya tetap tersimpan.') : true">
+                                            @csrf
+                                            @method('PUT')
+                                            <input type="hidden" name="is_active" value="{{ $h['is_active'] ? '0' : '1' }}">
+                                            <button type="submit" style="background: none; border: none; padding: 0; color: {{ $h['is_active'] ? '#b45309' : '#047857' }}; font-weight: 600; cursor: pointer;">{{ $h['is_active'] ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                                        </form>
+                                        <form method="POST" action="/data-master/halaqoh/{{ $id }}" data-nama="{{ $h['nama'] }}" style="display: inline;" onsubmit="return confirm('Hapus halaqoh ' + this.dataset.nama + '? Halaqoh yang sudah punya anggota atau riwayat tidak dapat dihapus.')">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" style="background: none; border: none; padding: 0; color: #dc2626; font-weight: 600; cursor: pointer;">Hapus</button>

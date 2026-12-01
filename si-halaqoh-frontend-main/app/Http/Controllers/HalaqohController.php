@@ -2,39 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesHalaqohContext;
 use App\Services\ApiService;
 use Illuminate\Http\Request;
 
 class HalaqohController extends Controller
 {
+    use ResolvesHalaqohContext;
+
+    /**
+     * Tahun ajaran aktif dan semester berjalan (berdasarkan tanggal hari ini),
+     * aturan yang sama dengan halaman absensi, nilai, dan anggota halaqoh.
+     */
     private function getContext(): array
     {
-        $yearId = 'e3bf1f18-7c76-460b-b2f8-96182e3be211';
-        $yearName = 'Aktif';
-        $semesterId = '1dc6d41a-28cd-4a39-8f68-8eda596d39c2';
-        $semesterName = 'Semester 1';
+        [$yearId, $semesterId, $yearName, $semesterName] = $this->currentContext();
 
-        $resY = ApiService::getAcademicYears(['limit' => 20]);
-        if ($resY->successful()) {
-            foreach ($resY->json('data') ?? [] as $y) {
-                if (!empty($y['is_active'])) {
-                    $yearId = $y['id'];
-                    $yearName = $y['name'] ?? 'Aktif';
-                    break;
-                }
-            }
-        }
-
-        $resS = ApiService::getSemesters(['academic_year_id' => $yearId, 'limit' => 20]);
-        if ($resS->successful()) {
-            $semesters = $resS->json('data') ?? [];
-            if (!empty($semesters[0]['id'])) {
-                $semesterId = $semesters[0]['id'];
-                $semesterName = $semesters[0]['name'] ?? 'Semester 1';
-            }
-        }
-
-        return [$yearId, $yearName, $semesterId, $semesterName];
+        return [$yearId, $yearName ?? 'Aktif', $semesterId, $semesterName ?? 'Semester 1'];
     }
 
     public function index(Request $request)
@@ -117,8 +101,8 @@ class HalaqohController extends Controller
                 }
             }
             if (!preg_match('/^[0-9a-fA-F-]{36}$/', $teacherId)) {
-                $first = ($teachersRes->json('data') ?? [])[0]['id'] ?? null;
-                $teacherId = $first ?: '529c0c2b-d9c4-40d1-9c25-9261ba71adc0';
+                // Jangan diam-diam menunjuk guru lain: lebih baik gagal dengan pesan jelas.
+                return redirect('/data-master/halaqoh')->withErrors(['nama' => 'Guru pembimbing tidak ditemukan. Pilih guru dari daftar yang tersedia.']);
             }
         }
 
@@ -158,14 +142,99 @@ class HalaqohController extends Controller
         return redirect('/data-master/halaqoh')->withErrors(['nama' => $msg]);
     }
 
+    /**
+     * Halaqoh yang sudah punya anggota atau riwayat tidak boleh dihapus: database menahannya
+     * (ON DELETE RESTRICT) supaya riwayat untuk rapor tidak hilang. Dicek dulu agar pesannya jelas.
+     *
+     * @return string[]
+     */
+    private function deleteBlockers(string $id): array
+    {
+        $checks = [
+            'anggota' => ApiService::getHalaqohMembers($id, ['limit' => 1]),
+            'riwayat absensi' => ApiService::getAttendance(['halaqoh_id' => $id, 'limit' => 1]),
+            'riwayat nilai' => ApiService::getAssessments(['halaqoh_id' => $id, 'limit' => 1]),
+            'progres Iqra' => ApiService::getIqraProgress(['halaqoh_id' => $id, 'limit' => 1]),
+            'penilaian tahfidz' => ApiService::getTahfidzAssessments(['halaqoh_id' => $id, 'limit' => 1]),
+        ];
+
+        $found = [];
+        foreach ($checks as $label => $res) {
+            if (!$res->successful()) {
+                continue;
+            }
+            $total = (int) ($res->json('meta.total') ?? count($res->json('data') ?? []));
+            if ($total > 0) {
+                $found[] = $label === 'anggota' ? $total . ' anggota' : $label;
+            }
+        }
+        return $found;
+    }
+
     public function destroy(Request $request, $id)
     {
+        $detail = ApiService::getHalaqohDetail($id);
+        $nama = $detail->successful() ? ($detail->json('data.name') ?? 'ini') : 'ini';
+
+        $blockers = $this->deleteBlockers($id);
+        if ($blockers) {
+            return redirect('/data-master/halaqoh')->withErrors([
+                'error' => "Halaqoh {$nama} tidak dapat dihapus karena masih memiliki " . implode(', ', $blockers)
+                    . '. Gunakan tombol Nonaktifkan agar riwayatnya tetap aman untuk rapor.',
+            ]);
+        }
+
         $response = ApiService::deleteHalaqoh($id);
+
+        if ($response->status() === 401) {
+            return $this->sessionExpiredRedirect();
+        }
+
         if ($response->successful() || $response->status() === 204) {
             return redirect('/data-master/halaqoh')->with('sukses', 'Data halaqoh berhasil dihapus dari PostgreSQL.');
         }
 
-        $msg = $response->json('message') ?? 'Gagal menghapus halaqoh dari database.';
+        $msg = $response->status() >= 500 || $response->status() === 409
+            ? "Halaqoh {$nama} gagal dihapus karena masih terkait data lain. Gunakan tombol Nonaktifkan sebagai gantinya."
+            : $this->apiFailure($response, 'Gagal menghapus halaqoh dari database.');
+
         return redirect('/data-master/halaqoh')->withErrors(['error' => $msg]);
+    }
+
+    /** Nonaktifkan atau aktifkan kembali sebuah halaqoh tanpa menghapus riwayatnya. */
+    public function toggleStatus(Request $request, $id)
+    {
+        $data = $request->validate(['is_active' => 'required|in:0,1']);
+        $active = (string) $data['is_active'] === '1';
+
+        $detail = ApiService::getHalaqohDetail($id);
+        if ($detail->status() === 401) {
+            return $this->sessionExpiredRedirect();
+        }
+        if (!$detail->successful()) {
+            return redirect('/data-master/halaqoh')->withErrors(['error' => 'Halaqoh tidak ditemukan. Muat ulang halaman lalu coba lagi.']);
+        }
+
+        $g = $detail->json('data') ?? [];
+
+        // Backend mengganti nama dan deskripsi pada setiap update, jadi nilai lama dikirim ulang apa adanya.
+        $res = ApiService::updateHalaqoh($id, [
+            'name' => $g['name'] ?? '',
+            'description' => $g['description'] ?? '',
+            'is_active' => $active,
+        ]);
+
+        if ($res->status() === 401) {
+            return $this->sessionExpiredRedirect();
+        }
+
+        if ($res->successful()) {
+            $nama = $g['name'] ?? 'Halaqoh';
+            return redirect('/data-master/halaqoh')->with('sukses', $active
+                ? "Halaqoh {$nama} diaktifkan kembali."
+                : "Halaqoh {$nama} dinonaktifkan. Halaqoh ini tidak muncul lagi di halaman guru, riwayatnya tetap tersimpan.");
+        }
+
+        return redirect('/data-master/halaqoh')->withErrors(['error' => $this->apiFailure($res, 'Gagal mengubah status halaqoh.')]);
     }
 }

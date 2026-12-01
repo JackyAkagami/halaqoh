@@ -2,137 +2,319 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ResolvesHalaqohContext;
 use App\Services\ApiService;
+use App\Support\Munaqosyah;
 use Illuminate\Http\Request;
 
 class KepsekController extends Controller
 {
+    use ResolvesHalaqohContext;
+
+    /** Rapor resmi diminta satu per santri; batasi agar halaman daftar tetap cepat. */
+    private const MAKS_SANTRI_DIHITUNG = 60;
+
     public function lihatData(Request $request)
     {
-        return view('dashboard.kepsek', $this->baseData() + [
+        return view('dashboard.kepsek', $this->getAuthUser() + [
             'ringkasanHalaqoh' => $this->ringkasanPerHalaqoh(),
         ]);
     }
 
     public function rapor(Request $request)
     {
-        return view('kepsek.rapor', $this->baseData() + [
-            'santriList' => $this->rekapSantri(),
-        ]);
-    }
+        $semesters = $this->semesterOptions();
+        $semesterId = $this->pilihSemester($semesters, $request->query('semester_id'));
 
-    public function raporDetail(Request $request, $identifier)
-    {
-        $santri = null;
+        // Semua kelompok pada semester terpilih (termasuk yang sudah nonaktif, karena rapor lama tetap perlu dibuka).
+        $groups = array_values(array_filter(
+            $this->fetchAll(fn ($p) => ApiService::getHalaqoh($p), $semesterId ? ['semester_id' => $semesterId] : []),
+            fn ($g) => !empty($g['id'])
+        ));
+        $selected = $this->pickGroup($groups, $request->query('halaqoh_id'));
 
-        // 1. Cari berdasarkan UUID student
-        if (preg_match('/^[0-9a-fA-F-]{36}$/', $identifier)) {
-            $santri = collect($this->rekapSantri())->firstWhere('id', $identifier);
-        }
+        $baris = [];
+        $dipotong = false;
+        if ($selected) {
+            $peta = $this->petaKategori();
+            foreach ($this->membersOf($selected['id']) as $i => $m) {
+                $row = ['id' => $m['student_id'], 'nama' => $m['nama'], 'nis' => $m['nis'], 'kelas' => '-', 'jumlah' => null, 'indeks' => null];
 
-        // 2. Jika tidak ketemu, cari berdasarkan nama (baik nama utuh atau nama yang di-URL decode)
-        if (!$santri) {
-            $decodedName = urldecode(str_replace('+', ' ', $identifier));
-            $santri = collect($this->rekapSantri())->first(function ($s) use ($identifier, $decodedName) {
-                return strcasecmp($s['nama'], $identifier) === 0 || strcasecmp($s['nama'], $decodedName) === 0;
-            });
-        }
+                if ($i >= self::MAKS_SANTRI_DIHITUNG) {
+                    $dipotong = true;
+                    $baris[] = $row;
+                    continue;
+                }
 
-        abort_if(!$santri, 404);
-
-        // Ambil data laporan resmi jika ada student_id
-        $reportData = null;
-        if (!empty($santri['id'])) {
-            $resReport = ApiService::getStudentReport($santri['id']);
-            if ($resReport->successful()) {
-                $reportData = $resReport->json('data') ?? [];
+                $rapor = $this->susunRapor($m['student_id'], $semesterId, $peta);
+                if ($rapor['ok']) {
+                    $row['kelas'] = ($rapor['student']['class'] ?? '') ?: '-';
+                    $row['jumlah'] = $rapor['jumlah'];
+                    $row['indeks'] = $rapor['indeks'];
+                }
+                $baris[] = $row;
             }
         }
 
-        return view('kepsek.rapor-detail', $this->baseData() + [
-            'santri' => $santri,
-            'reportData' => $reportData,
+        return view('kepsek.rapor', $this->getAuthUser() + [
+            'semesters' => $semesters,
+            'semesterId' => $semesterId,
+            'groups' => $groups,
+            'selectedGroup' => $selected,
+            'santriList' => $baris,
+            'dipotong' => $dipotong,
+            'batasHitung' => self::MAKS_SANTRI_DIHITUNG,
+            'keputusan' => Munaqosyah::keputusan(),
         ]);
     }
 
-    protected function baseData(): array
+    public function raporDetail(Request $request, string $id)
     {
-        return $this->getAuthUser();
+        $semesters = $this->semesterOptions();
+        $semesterId = $this->pilihSemester($semesters, $request->query('semester_id'));
+
+        $peta = $this->petaKategori();
+        $rapor = $this->susunRapor($id, $semesterId, $peta);
+        abort_if(!$rapor['ok'] && $rapor['status'] === 404, 404);
+
+        $halaqoh = $rapor['ok'] ? $this->cariHalaqoh($id, $semesterId, $request->query('halaqoh_id')) : null;
+
+        return view('kepsek.rapor-detail', $this->getAuthUser() + [
+            'rapor' => $rapor,
+            'semesterId' => $semesterId,
+            'halaqohId' => $halaqoh['id'] ?? null,
+            'namaHalaqoh' => $halaqoh['name'] ?? null,
+            'namaGuru' => $halaqoh ? $this->namaGuru($halaqoh) : null,
+            'waktuMunaqosyah' => $rapor['ok'] ? $this->waktuMunaqosyah($id, $semesterId, $peta) : null,
+            'tanggalCetak' => Munaqosyah::tanggal(date('Y-m-d')),
+            'kotaCetak' => Munaqosyah::KOTA_CETAK,
+            'judul' => Munaqosyah::JUDUL,
+            'keputusan' => Munaqosyah::keputusan(),
+        ]);
     }
 
-    protected function rekapSantri(): array
-    {
-        $santriResponse = ApiService::getStudents(['limit' => 200]);
-        $santriData = $santriResponse->successful() ? ($santriResponse->json('data') ?? []) : [];
+    // ------------------------------------------------------------------ data rapor
 
-        $semuaSantri = [];
-        if (!empty($santriData)) {
-            foreach ($santriData as $s) {
-                $semuaSantri[] = [
-                    'id' => $s['id'] ?? '',
-                    'nama' => $s['full_name'] ?? '-',
-                    'nis' => $s['nis'] ?? '-',
-                    'kelas' => 'Santri Aktif',
-                    'halaqoh' => 'Halaqoh Utama',
-                ];
-            }
-        } else {
-            $semuaSantri = session('data_santri', []);
+    /**
+     * Susun nilai munaqosyah satu santri dari rapor resmi backend (getStudentReport).
+     * Rapor resmi hanya membawa NAMA aspek (bukan kode), jadi nama dicocokkan ke daftar kategori
+     * untuk mendapat kodenya; bobot sendiri selalu dicari lewat KODE.
+     */
+    private function susunRapor(string $studentId, ?string $semesterId, array $peta): array
+    {
+        $res = $semesterId
+            ? ApiService::getStudentReportForSemester($studentId, $semesterId)
+            : ApiService::getStudentReport($studentId);
+
+        if (!$res->successful()) {
+            return ['ok' => false, 'status' => $res->status(), 'pesan' => $this->apiFailure($res, 'Rapor tidak dapat dimuat.')];
         }
 
-        $semuaNilai = collect(session('data_nilai', []));
-        $semuaAbsensi = collect(session('data_absensi', []));
+        $data = $res->json('data') ?? [];
 
-        return collect($semuaSantri)->map(function ($s) use ($semuaNilai, $semuaAbsensi) {
-            $nilaiSantri = $semuaNilai->where('nama', $s['nama']);
-            $absensiSantri = $semuaAbsensi->where('nama', $s['nama']);
+        $nilaiPerKode = [];
+        foreach ($data['tahsin'] ?? [] as $row) {
+            $kode = $peta['kodeByNama'][mb_strtolower(trim((string) ($row['name'] ?? '')))] ?? null;
+            if (!$kode || !isset(Munaqosyah::ASPEK[$kode]) || array_key_exists($kode, $nilaiPerKode)) {
+                continue; // bukan aspek munaqosyah (misal Bacaan Terakhir) atau sudah terisi
+            }
+            $skor = $row['score'] ?? null;
+            $nilaiPerKode[$kode] = $skor === null
+                ? null
+                : Munaqosyah::keSkala100((float) $skor, $peta['maksByKode'][$kode] ?? 100.0);
+        }
 
-            $rataRata = $nilaiSantri->count() > 0 ? (int) round($nilaiSantri->avg('nilai')) : null;
-            $totalPertemuan = $absensiSantri->count();
-            $totalHadir = $absensiSantri->where('status', 'Hadir')->count();
+        $aspek = [];
+        $kurang = [];
+        $no = 1;
+        foreach (Munaqosyah::ASPEK as $kode => $a) {
+            $nilai = $nilaiPerKode[$kode] ?? null;
+            $jenisAda = isset($peta['kodeAda'][$kode]);
+            $aspek[] = ['no' => $no++, 'label' => $a['label'], 'bobot' => $a['bobot'], 'nilai' => $nilai];
+            if ($nilai === null) {
+                $kurang[] = $a['label'] . ($jenisAda ? '' : ' (jenis penilaian belum ada di sistem)');
+            }
+        }
 
-            return [
+        $jumlah = Munaqosyah::jumlahNilai(array_replace(array_fill_keys(array_keys(Munaqosyah::ASPEK), null), $nilaiPerKode));
+
+        return [
+            'ok' => true,
+            'student' => $data['student'] ?? [],
+            'academic' => $data['academic'] ?? [],
+            'aspek' => $aspek,
+            'jumlah' => $jumlah,
+            'indeks' => $jumlah !== null ? Munaqosyah::indeksKeputusan($jumlah) : null,
+            'kurang' => $kurang,
+        ];
+    }
+
+    /** Peta kategori penilaian: kode, nilai maksimal, dan pencocokan nama/id ke kode. */
+    private function petaKategori(): array
+    {
+        $peta = ['kodeByNama' => [], 'kodeById' => [], 'maksByKode' => [], 'kodeAda' => []];
+
+        foreach ($this->fetchAll(fn ($p) => ApiService::getAssessmentCategories($p)) as $c) {
+            $kode = $c['code'] ?? null;
+            if (!$kode) {
+                continue;
+            }
+            $peta['kodeAda'][$kode] = true;
+            $peta['maksByKode'][$kode] = (float) ($c['max_score'] ?? 100);
+            if (!empty($c['id'])) {
+                $peta['kodeById'][$c['id']] = $kode;
+            }
+            $nama = mb_strtolower(trim((string) ($c['name'] ?? '')));
+            if ($nama !== '' && !isset($peta['kodeByNama'][$nama])) {
+                $peta['kodeByNama'][$nama] = $kode;
+            }
+        }
+
+        return $peta;
+    }
+
+    /** Tanggal penilaian terakhir di antara kelima aspek (untuk "Waktu Munaqosyah"). */
+    private function waktuMunaqosyah(string $studentId, ?string $semesterId, array $peta): ?string
+    {
+        $params = ['student_id' => $studentId];
+        if ($semesterId) {
+            $params['semester_id'] = $semesterId;
+        }
+
+        $terakhir = null;
+        foreach ($this->fetchAll(fn ($p) => ApiService::getAssessments($p), $params) as $a) {
+            $kode = $peta['kodeById'][$a['assessment_category_id'] ?? ''] ?? null;
+            if (!$kode || !isset(Munaqosyah::ASPEK[$kode])) {
+                continue;
+            }
+            $tgl = substr((string) ($a['assessed_at'] ?? ''), 0, 10);
+            if ($tgl !== '' && ($terakhir === null || $tgl > $terakhir)) {
+                $terakhir = $tgl;
+            }
+        }
+
+        return $terakhir ? Munaqosyah::tanggal($terakhir) : null;
+    }
+
+    // ------------------------------------------------------------------ halaqoh, guru, semester
+
+    /** Halaqoh tempat santri terdaftar pada semester itu; utamakan yang dikirim dari daftar. */
+    private function cariHalaqoh(string $studentId, ?string $semesterId, ?string $preferredId): ?array
+    {
+        $groups = array_values(array_filter(
+            $this->fetchAll(fn ($p) => ApiService::getHalaqoh($p), $semesterId ? ['semester_id' => $semesterId] : []),
+            fn ($g) => !empty($g['id'])
+        ));
+
+        usort($groups, fn ($a, $b) => (int) (($b['id'] ?? '') === $preferredId) <=> (int) (($a['id'] ?? '') === $preferredId));
+
+        foreach ($groups as $g) {
+            if (collect($this->membersOf($g['id']))->contains('student_id', $studentId)) {
+                return $g;
+            }
+        }
+        return null;
+    }
+
+    private function namaGuru(array $group): ?string
+    {
+        if (!empty($group['teacher']['full_name'])) {
+            return $group['teacher']['full_name'];
+        }
+        if (!empty($group['teacher_id'])) {
+            $res = ApiService::getTeacher($group['teacher_id']);
+            if ($res->successful()) {
+                return $res->json('data.full_name') ?: null;
+            }
+        }
+        return null;
+    }
+
+    /** @return array<int, array{id:string, label:string}> terbaru dulu */
+    private function semesterOptions(): array
+    {
+        $years = [];
+        foreach ($this->fetchAll(fn ($p) => ApiService::getAcademicYears($p)) as $y) {
+            if (!empty($y['id'])) {
+                $years[$y['id']] = $y['name'] ?? '-';
+            }
+        }
+
+        $opts = [];
+        foreach ($this->fetchAll(fn ($p) => ApiService::getSemesters($p)) as $s) {
+            if (empty($s['id'])) {
+                continue;
+            }
+            $opts[] = [
                 'id' => $s['id'],
-                'nama' => $s['nama'],
-                'nis' => $s['nis'],
-                'kelas' => $s['kelas'] ?? 'Santri Aktif',
-                'halaqoh' => $s['halaqoh'] ?? 'Halaqoh Utama',
-                'rataRata' => $rataRata,
-                'predikat' => $rataRata !== null ? $this->predikat($rataRata) : null,
-                'totalPertemuan' => $totalPertemuan,
-                'totalHadir' => $totalHadir,
-                'persenHadir' => $totalPertemuan > 0 ? round(($totalHadir / $totalPertemuan) * 100) : null,
-                'riwayatNilai' => $nilaiSantri->values()->all(),
+                'label' => ($years[$s['academic_year_id'] ?? ''] ?? '-') . ' · ' . ($s['name'] ?? '-'),
+                'mulai' => substr((string) ($s['start_date'] ?? ''), 0, 10),
             ];
-        })->values()->all();
+        }
+        usort($opts, fn ($a, $b) => strcmp($b['mulai'], $a['mulai']));
+
+        return $opts;
     }
 
+    private function pilihSemester(array $options, ?string $requested): ?string
+    {
+        $ids = array_column($options, 'id');
+        if ($requested && in_array($requested, $ids, true)) {
+            return $requested;
+        }
+        $current = $this->currentContext()[1] ?? null;
+        if ($current && in_array($current, $ids, true)) {
+            return $current;
+        }
+        return $ids[0] ?? null;
+    }
+
+    // ------------------------------------------------------------------ ringkasan dasbor kepala sekolah
+
+    /**
+     * Ringkasan per halaqoh pada semester berjalan: jumlah santri dan rata-rata Jumlah Nilai
+     * santri yang kelima aspeknya sudah lengkap. Dihitung dari data penilaian per halaqoh
+     * (satu panggilan per halaqoh), bukan rapor satu per satu, supaya dasbor tetap cepat.
+     */
     protected function ringkasanPerHalaqoh(): array
     {
-        $rekap = collect($this->rekapSantri());
+        $peta = $this->petaKategori();
+        $semesterId = $this->currentContext()[1] ?? null;
 
-        if ($rekap->isEmpty()) {
-            return [];
+        $out = [];
+        foreach ($this->visibleGroups() as $g) {
+            $members = $this->membersOf($g['id']);
+
+            $params = ['halaqoh_id' => $g['id']];
+            if ($semesterId) {
+                $params['semester_id'] = $semesterId;
+            }
+
+            $perSantri = [];
+            foreach ($this->fetchAll(fn ($p) => ApiService::getAssessments($p), $params) as $a) {
+                $kode = $peta['kodeById'][$a['assessment_category_id'] ?? ''] ?? null;
+                if (!$kode || !isset(Munaqosyah::ASPEK[$kode])) {
+                    continue;
+                }
+                $perSantri[$a['student_id']][$kode] = Munaqosyah::keSkala100((float) ($a['score'] ?? 0), $peta['maksByKode'][$kode] ?? 100.0);
+            }
+
+            $jumlahSantri = [];
+            foreach ($members as $m) {
+                $j = Munaqosyah::jumlahNilai($perSantri[$m['student_id']] ?? []);
+                if ($j !== null) {
+                    $jumlahSantri[] = $j;
+                }
+            }
+
+            $out[] = [
+                'halaqoh' => $g['name'],
+                'jumlahSantri' => count($members),
+                'rataRata' => $jumlahSantri ? Munaqosyah::angka(array_sum($jumlahSantri) / count($jumlahSantri)) : null,
+                'lengkap' => count($members) > 0 && count($jumlahSantri) === count($members),
+            ];
         }
 
-        return $rekap->groupBy('halaqoh')->map(function ($group, $halaqoh) {
-            $adaNilai = $group->whereNotNull('rataRata');
-            return [
-                'halaqoh' => $halaqoh,
-                'jumlahSantri' => $group->count(),
-                'rataRata' => $adaNilai->count() > 0 ? (int) round($adaNilai->avg('rataRata')) : null,
-                'lengkap' => $adaNilai->count() === $group->count() && $group->count() > 0,
-            ];
-        })->values()->all();
-    }
-
-    protected function predikat(int $skor): string
-    {
-        return match(true) {
-            $skor >= 92 => 'A',
-            $skor >= 83 => 'B',
-            $skor >= 75 => 'C',
-            default => 'D',
-        };
+        return $out;
     }
 }
