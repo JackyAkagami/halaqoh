@@ -78,6 +78,7 @@ class KepsekController extends Controller
         abort_if(!$rapor['ok'] && $rapor['status'] === 404, 404);
 
         $halaqoh = $rapor['ok'] ? $this->cariHalaqoh($id, $semesterId, $request->query('halaqoh_id')) : null;
+        $info = $rapor['ok'] ? $this->infoPenilaian($id, $semesterId, $peta) : ['waktu' => null, 'penguji' => null];
 
         return view('kepsek.rapor-detail', $this->getAuthUser() + [
             'rapor' => $rapor,
@@ -85,7 +86,8 @@ class KepsekController extends Controller
             'halaqohId' => $halaqoh['id'] ?? null,
             'namaHalaqoh' => $halaqoh['name'] ?? null,
             'namaGuru' => $halaqoh ? $this->namaGuru($halaqoh) : null,
-            'waktuMunaqosyah' => $rapor['ok'] ? $this->waktuMunaqosyah($id, $semesterId, $peta) : null,
+            'waktuMunaqosyah' => $info['waktu'],
+            'namaPenguji' => $info['penguji'],
             'tanggalCetak' => Munaqosyah::tanggal(date('Y-m-d')),
             'kotaCetak' => Munaqosyah::KOTA_CETAK,
             'judul' => Munaqosyah::JUDUL,
@@ -173,8 +175,13 @@ class KepsekController extends Controller
         return $peta;
     }
 
-    /** Tanggal penilaian terakhir di antara kelima aspek (untuk "Waktu Munaqosyah"). */
-    private function waktuMunaqosyah(string $studentId, ?string $semesterId, array $peta): ?string
+    /**
+     * Penilaian terakhir di antara kelima aspek: tanggalnya menjadi "Waktu Munaqosyah", dan nama guru
+     * penguji dibaca dari catatan penilaian itu (lihat Munaqosyah::catatanPenguji).
+     *
+     * @return array{waktu: ?string, penguji: ?string}
+     */
+    private function infoPenilaian(string $studentId, ?string $semesterId, array $peta): array
     {
         $params = ['student_id' => $studentId];
         if ($semesterId) {
@@ -182,18 +189,27 @@ class KepsekController extends Controller
         }
 
         $terakhir = null;
+        $penguji = null;
         foreach ($this->fetchAll(fn ($p) => ApiService::getAssessments($p), $params) as $a) {
             $kode = $peta['kodeById'][$a['assessment_category_id'] ?? ''] ?? null;
             if (!$kode || !isset(Munaqosyah::ASPEK[$kode])) {
                 continue;
             }
             $tgl = substr((string) ($a['assessed_at'] ?? ''), 0, 10);
-            if ($tgl !== '' && ($terakhir === null || $tgl > $terakhir)) {
+            if ($tgl === '') {
+                continue;
+            }
+            $namaPenguji = Munaqosyah::pengujiDariCatatan($a['note'] ?? null);
+
+            if ($terakhir === null || $tgl > $terakhir) {
                 $terakhir = $tgl;
+                $penguji = $namaPenguji;
+            } elseif ($tgl === $terakhir && $penguji === null) {
+                $penguji = $namaPenguji; // satu hari yang sama: ambil yang mencatat penguji
             }
         }
 
-        return $terakhir ? Munaqosyah::tanggal($terakhir) : null;
+        return ['waktu' => $terakhir ? Munaqosyah::tanggal($terakhir) : null, 'penguji' => $penguji];
     }
 
     // ------------------------------------------------------------------ halaqoh, guru, semester

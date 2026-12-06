@@ -61,12 +61,32 @@
                 <p class="text-gray-500">Belum ada jenis penilaian aktif. Hubungi Admin untuk menambahkannya.</p>
             </div>
         @else
+            {{-- Guru penguji: dikirim bersama form simpan lewat atribut form="form-nilai" (select ini sengaja
+                 diletakkan di bagian atas, di luar elemen form simpan). --}}
+            <div class="bg-white border border-gray-200 rounded-xl p-5 mb-4">
+                <label for="penguji_id" class="block text-sm font-medium mb-1.5">Guru Penguji</label>
+                @if(count($pengujiOpsi) > 0)
+                    <select id="penguji_id" name="penguji_id" form="form-nilai" required
+                        class="w-full sm:w-72 px-3 py-2.5 text-base border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                        @foreach($pengujiOpsi as $idGuru => $namaGuru)
+                            <option value="{{ $idGuru }}" @selected($idGuru === $pengujiDefault)>{{ $namaGuru }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-2 text-sm text-gray-500">Nama penguji dicatat pada setiap nilai yang disimpan dan tampil di rapor.</p>
+                    @if($pengujiTerbatas)
+                        <p class="mt-1 text-sm text-amber-700">Daftar semua guru hanya dapat dimuat oleh akun Admin atau Kepala Sekolah, jadi di sini hanya guru pembimbing halaqoh ini yang tersedia.</p>
+                    @endif
+                @else
+                    <p class="text-sm text-red-600">Daftar guru tidak dapat dimuat, sehingga nilai belum bisa disimpan. Hubungi Admin.</p>
+                @endif
+            </div>
+
             {{-- Pemilih jenis penilaian: form GET tersendiri (sama seperti pemilih halaqoh), sehingga ganti jenis
                  selalu memuat ulang halaman dengan data jenis itu, dan tidak ikut terkirim saat menyimpan nilai. --}}
             <form method="GET" action="/guru/nilai" class="bg-white border border-gray-200 rounded-xl p-5 mb-4">
                 <input type="hidden" name="halaqoh_id" value="{{ $selectedGroup['id'] }}">
                 <label for="category_id" class="block text-sm font-medium mb-1.5">Jenis Penilaian</label>
-                <select id="category_id" name="category_id" onchange="this.form.submit()"
+                <select id="category_id" name="category_id" onchange="(function (f) { var p = document.getElementById('penguji_id'); if (p) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'penguji_id'; h.value = p.value; f.appendChild(h); } f.submit(); })(this.form)"
                     class="w-full sm:w-72 px-3 py-2.5 text-base border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
                     @foreach($categories as $c)
                         <option value="{{ $c['id'] }}" @selected($c['id'] === $selectedCategory['id'])>{{ $c['name'] }}@if((float) ($c['max_score'] ?? 100) !== 100.0) (maks {{ rtrim(rtrim(number_format((float) $c['max_score'], 2, '.', ''), '0'), '.') }})@endif</option>
@@ -76,7 +96,7 @@
                 <p class="mt-2 text-sm text-gray-500">Setiap santri punya satu nilai per jenis penilaian per semester. Menyimpan ulang akan memperbarui nilai sebelumnya.@if($maxScore != 100) Nilai maksimal jenis ini: <strong>{{ $maxScore }}</strong>.@endif</p>
             </form>
 
-            <form method="POST" action="/guru/nilai" autocomplete="off" class="space-y-4">
+            <form id="form-nilai" method="POST" action="/guru/nilai" autocomplete="off" class="space-y-4">
                 @csrf
                 <input type="hidden" name="halaqoh_id" value="{{ $selectedGroup['id'] }}">
                 <input type="hidden" name="assessment_category_id" value="{{ $selectedCategory['id'] }}">
@@ -139,6 +159,7 @@
                                 <th class="py-2 font-medium">Tanggal</th>
                                 <th class="py-2 font-medium">Nama Santri</th>
                                 @if($semuaJenis)<th class="py-2 font-medium">Jenis</th>@endif
+                                <th class="py-2 font-medium">Penguji</th>
                                 <th class="py-2 font-medium">Nilai</th>
                                 <th class="py-2 font-medium text-right">Predikat</th>
                                 <th class="py-2 font-medium text-right">Aksi</th>
@@ -150,6 +171,7 @@
                                     <td class="py-3 text-gray-500">{{ \Carbon\Carbon::parse($r['tanggal'])->format('d/m/Y') }}</td>
                                     <td class="py-3 font-medium">{{ $r['nama'] }}</td>
                                     @if($semuaJenis)<td class="py-3 text-gray-500">{{ $r['jenis'] }}</td>@endif
+                                    <td class="py-3 text-gray-500">{{ $r['penguji'] ?? '-' }}</td>
                                     <td class="py-3 text-gray-500">{{ $r['nilai'] }}@if($r['maks'] != 100) <span class="text-gray-400">/ {{ $r['maks'] }}</span>@endif</td>
                                     <td class="py-3 text-right font-semibold">{{ $r['predikat'] }}</td>
                                     <td class="py-3 text-right">

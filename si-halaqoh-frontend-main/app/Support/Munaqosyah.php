@@ -99,6 +99,27 @@ final class Munaqosyah
         return rtrim(number_format($n, 2, ',', ''), '0');
     }
 
+    /**
+     * Backend belum punya kolom khusus untuk guru penguji (teacher_id pada penilaian selalu guru yang
+     * menginput), jadi nama penguji disimpan pada catatan penilaian dengan format tetap ini.
+     */
+    public const AWALAN_PENGUJI = 'Penguji: ';
+
+    public static function catatanPenguji(string $nama): string
+    {
+        return self::AWALAN_PENGUJI . trim($nama);
+    }
+
+    /** "Penguji: Ustadz Ahmad" -> "Ustadz Ahmad"; catatan lain (misal "Penilaian rutin") -> null. */
+    public static function pengujiDariCatatan(?string $catatan): ?string
+    {
+        if ($catatan !== null && preg_match('/^Penguji:\s*(.+)$/u', trim($catatan), $m)) {
+            $nama = trim($m[1]);
+            return $nama !== '' ? $nama : null;
+        }
+        return null;
+    }
+
     private const BULAN = [
         1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
         7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',

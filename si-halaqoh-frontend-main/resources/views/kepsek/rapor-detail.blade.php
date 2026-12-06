@@ -9,7 +9,12 @@
         .rapor-doc .grid-tabel th, .rapor-doc .grid-tabel td { border: 1px solid #000; padding: 4px 8px; vertical-align: top; }
         .rapor-doc .grid-tabel th { background: #f3f4f6; text-align: center; }
         .rapor-doc .identitas td { border: 0; padding: 1px 4px; vertical-align: top; }
-        .rapor-doc .kop { min-height: 96px; margin-bottom: 14px; border: 2px dashed #9ca3af; color: #9ca3af; display: flex; align-items: center; justify-content: center; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }
+        .rapor-doc .kop { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; margin-bottom: 14px; border-bottom: 3px solid #000; }
+        .rapor-doc .kop img { width: 68px; height: 68px; object-fit: contain; flex-shrink: 0; }
+        .rapor-doc .kop-teks { flex: 1; text-align: center; line-height: 1.25; }
+        .rapor-doc .kop-atas { font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 14px; }
+        .rapor-doc .kop-nama { font-weight: 700; font-size: 21px; }
+        .rapor-doc .kop-alamat { font-style: italic; font-size: 12.5px; }
         .rapor-doc .baris-terpilih td { background: #e5e7eb !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .rapor-doc .tengah { text-align: center; }
         @media print {
@@ -17,7 +22,6 @@
             body * { visibility: hidden !important; }
             #area-rapor, #area-rapor * { visibility: visible !important; }
             #area-rapor { position: absolute; left: 0; top: 0; width: 100%; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
-            .rapor-doc .kop { border-color: transparent; color: transparent; }
         }
     </style>
 
@@ -46,17 +50,28 @@
         @endif
 
         <div id="area-rapor" class="rapor-doc bg-white border border-gray-200 rounded-xl p-6 sm:p-10 max-w-3xl mx-auto">
-            <div class="kop">Tempat kop surat (akan diisi dari sekolah)</div>
+            <div class="kop">
+                <img src="{{ \App\Support\KopSurat::LOGO_KIRI }}" alt="Logo Kemenag">
+                <div class="kop-teks">
+                    <div class="kop-atas">{{ \App\Support\KopSurat::BARIS_ATAS }}</div>
+                    <div class="kop-nama">{{ \App\Support\KopSurat::NAMA }}</div>
+                    <div class="kop-alamat">{{ \App\Support\KopSurat::ALAMAT }}</div>
+                    <div class="kop-alamat">{{ \App\Support\KopSurat::WILAYAH }}</div>
+                </div>
+                <img src="{{ \App\Support\KopSurat::LOGO_KANAN }}" alt="Logo madrasah">
+            </div>
 
             <h1 class="tengah" style="font-size: 16px; font-weight: 700; margin: 0;">{{ $judul }}</h1>
             <p class="tengah" style="margin: 2px 0 14px 0;">{{ $rapor['academic']['semester'] ?? '-' }}, Tahun Ajaran {{ $rapor['academic']['academic_year'] ?? '-' }}</p>
 
             <table class="identitas" style="margin-bottom: 14px;">
                 <tr><td style="width: 150px;">Nama Siswa</td><td style="width: 12px;">:</td><td>{{ $rapor['student']['name'] ?? '-' }}</td></tr>
+                <tr><td>NIS / NISN</td><td>:</td><td>{{ ($rapor['student']['nis'] ?? '') ?: '-' }}@if(!empty($rapor['student']['nisn'])) / {{ $rapor['student']['nisn'] }}@endif</td></tr>
+                <tr><td>Kelas</td><td>:</td><td>{{ ($rapor['student']['class'] ?? '') ?: '-' }}</td></tr>
                 <tr><td>Halaqoh</td><td>:</td><td>{{ $namaHalaqoh ?: '-' }}</td></tr>
                 <tr><td>Guru Halaqoh</td><td>:</td><td>{{ $namaGuru ?: '-' }}</td></tr>
                 <tr><td>Waktu Munaqosyah</td><td>:</td><td>{{ $waktuMunaqosyah ?: '-' }}</td></tr>
-                <tr><td>Penguji</td><td>:</td><td>..............................................................</td></tr>
+                <tr><td>Penguji</td><td>:</td><td>{{ $namaPenguji ?: '..............................................................' }}</td></tr>
             </table>
 
             <table class="grid-tabel" style="margin-bottom: 16px;">
