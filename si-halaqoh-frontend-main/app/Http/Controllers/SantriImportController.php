@@ -19,6 +19,79 @@ class SantriImportController extends Controller
         ]);
     }
 
+    /**
+     * @return array<string, array{id:string, name:string, academic_year_id:string, academic_year_name:string}>
+     */
+    private function buildClassLookup(): array
+    {
+        $classesRes = ApiService::getClasses(['limit' => 100]);
+        $classItems = $classesRes->successful() ? ($classesRes->json('data') ?? []) : [];
+
+        $yearsRes = ApiService::getAcademicYears(['limit' => 100]);
+        $yearItems = $yearsRes->successful() ? ($yearsRes->json('data') ?? []) : [];
+        $yearMap = [];
+        if (is_array($yearItems)) {
+            foreach ($yearItems as $y) {
+                if (!empty($y['id'])) {
+                    $yearMap[$y['id']] = $y['name'] ?? '';
+                }
+            }
+        }
+
+        $lookup = [];
+        if (is_array($classItems)) {
+            foreach ($classItems as $c) {
+                if (empty($c['id']) || empty($c['name'])) {
+                    continue;
+                }
+                $rawName = trim((string) $c['name']);
+                $key = mb_strtolower($rawName);
+                $yearId = $c['academic_year_id'] ?? ($c['academic_year']['id'] ?? '');
+                $yearName = $yearMap[$yearId] ?? '';
+
+                $entry = [
+                    'id' => (string) $c['id'],
+                    'name' => $rawName,
+                    'academic_year_id' => (string) $yearId,
+                    'academic_year_name' => (string) $yearName,
+                ];
+
+                $lookup[$key] = $entry;
+                if ($yearName !== '') {
+                    $lookup[mb_strtolower($rawName . ' (' . $yearName . ')')] = $entry;
+                }
+            }
+        }
+
+        return $lookup;
+    }
+
+    private function assignClassByName(string $studentId, string $className, array $classLookup): ?string
+    {
+        $key = mb_strtolower(trim($className));
+        $target = $classLookup[$key] ?? null;
+
+        if (!$target) {
+            return 'Kelas "' . $className . '" tidak ditemukan di data master';
+        }
+
+        if ($target['academic_year_id'] === '') {
+            return 'Tahun ajaran untuk kelas "' . $target['name'] . '" tidak ditemukan';
+        }
+
+        $res = ApiService::assignStudentClass($studentId, [
+            'class_id' => $target['id'],
+            'academic_year_id' => $target['academic_year_id'],
+            'start_date' => now()->toDateString(),
+        ]);
+
+        if ($res->successful()) {
+            return null;
+        }
+
+        return $res->json('message') ?? 'Penempatan ke kelas "' . $target['name'] . '" gagal disimpan';
+    }
+
     public function import(Request $request)
     {
         $request->validate([
@@ -43,8 +116,16 @@ class SantriImportController extends Controller
             return redirect('/data-master/santri')->withErrors(['import' => $parsed['fatal']]);
         }
 
-        // Import bisa memakan waktu: satu permintaan API per santri.
+        // Import bisa memakan waktu: satu permintaan API per santri (+ penempatan kelas jika diisi).
         @set_time_limit(300);
+
+        $classLookup = [];
+        foreach ($parsed['rows'] as $row) {
+            if (!empty($row['class_name'])) {
+                $classLookup = $this->buildClassLookup();
+                break;
+            }
+        }
 
         $created = 0;
         $failures = [];
@@ -64,6 +145,18 @@ class SantriImportController extends Controller
 
             if ($res->successful()) {
                 $created++;
+                $createdId = $res->json('data.id') ?? $res->json('id');
+
+                if (!empty($row['class_name'])) {
+                    if (!$createdId) {
+                        $failures[] = 'Baris ' . $row['line'] . ' (NIS ' . $row['payload']['nis'] . '): Santri tersimpan, tetapi ID tidak dikembalikan server untuk penempatan kelas "' . $row['class_name'] . '"';
+                    } else {
+                        $classErr = $this->assignClassByName((string) $createdId, (string) $row['class_name'], $classLookup);
+                        if ($classErr !== null) {
+                            $failures[] = 'Baris ' . $row['line'] . ' (NIS ' . $row['payload']['nis'] . '): Santri tersimpan, ' . $classErr;
+                        }
+                    }
+                }
                 continue;
             }
 

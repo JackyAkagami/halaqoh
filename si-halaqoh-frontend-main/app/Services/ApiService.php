@@ -70,6 +70,11 @@ class ApiService
         return self::client()->delete("/students/{$id}");
     }
 
+    public static function assignStudentClass(string $studentId, array $data)
+    {
+        return self::client()->post("/students/{$studentId}/class-enrollments", $data);
+    }
+
     public static function getTeachers(array $params = [])
     {
         if (!isset($params['is_active'])) {

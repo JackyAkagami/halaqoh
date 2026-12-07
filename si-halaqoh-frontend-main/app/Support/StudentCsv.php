@@ -16,7 +16,7 @@ final class StudentCsv
 
     private const HEADERS = [
         'nis', 'nisn', 'nama', 'jenis_kelamin', 'tempat_lahir',
-        'tanggal_lahir', 'alamat', 'nama_orang_tua', 'no_hp_orang_tua',
+        'tanggal_lahir', 'alamat', 'nama_orang_tua', 'no_hp_orang_tua', 'kelas',
     ];
 
     private const ALIASES = [
@@ -41,13 +41,16 @@ final class StudentCsv
         'no_hp' => 'parent_phone',
         'telepon_orang_tua' => 'parent_phone',
         'no_telepon' => 'parent_phone',
+        'kelas' => 'class_name',
+        'nama_kelas' => 'class_name',
+        'class' => 'class_name',
     ];
 
     private const REQUIRED = ['nis' => 'nis', 'nama' => 'nama', 'gender' => 'jenis_kelamin'];
 
     private const MAX_LENGTH = [
         'nis' => 40, 'nisn' => 40, 'nama' => 180, 'birth_place' => 100,
-        'parent_name' => 180, 'parent_phone' => 30,
+        'parent_name' => 180, 'parent_phone' => 30, 'class_name' => 100,
     ];
 
     /** Isi file template: BOM + pemisah titik koma supaya langsung rapi di Excel Indonesia. */
@@ -55,8 +58,8 @@ final class StudentCsv
     {
         $rows = [
             self::HEADERS,
-            ['2300001', '0012345678', 'CONTOH Santri Satu (hapus baris ini)', 'L', 'Jakarta', '2015-03-12', 'Jl. Contoh No. 1', 'Bapak Contoh', '081234567890'],
-            ['2300002', '', 'CONTOH Santri Dua (hapus baris ini)', 'P', 'Bekasi', '12/05/2015', '', '', ''],
+            ['2300001', '0012345678', 'CONTOH Santri Satu (hapus baris ini)', 'L', 'Jakarta', '2015-03-12', 'Jl. Contoh No. 1', 'Bapak Contoh', '081234567890', 'Kelas 1 A'],
+            ['2300002', '', 'CONTOH Santri Dua (hapus baris ini)', 'P', 'Bekasi', '12/05/2015', '', '', '', ''],
         ];
 
         $out = "\xEF\xBB\xBF";
@@ -70,7 +73,7 @@ final class StudentCsv
     }
 
     /**
-     * @return array{rows: array<int, array{line:int, payload:array<string,mixed>}>, errors: string[], fatal: ?string}
+     * @return array{rows: array<int, array{line:int, payload:array<string,mixed>, class_name?:string}>, errors: string[], fatal: ?string}
      */
     public static function parse(string $content): array
     {
@@ -175,7 +178,12 @@ final class StudentCsv
                 $payload['birth_date'] = self::normalizeDate($values['birth_date']);
             }
 
-            $result['rows'][] = ['line' => $line, 'payload' => $payload];
+            $rowItem = ['line' => $line, 'payload' => $payload];
+            if (($values['class_name'] ?? '') !== '') {
+                $rowItem['class_name'] = $values['class_name'];
+            }
+
+            $result['rows'][] = $rowItem;
         }
 
         return $result;

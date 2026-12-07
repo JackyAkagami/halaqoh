@@ -105,6 +105,19 @@
                     </select>
                 </div>
 
+                <div>
+                    <label for="class_id" style="display: block; font-size: 0.8125rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Kelas</label>
+                    <select id="class_id" name="class_id" style="width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; font-size: 0.875rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background-color: #fff;">
+                        <option value="">-- Pilih Kelas (Opsional) --</option>
+                        @foreach(($classes ?? []) as $c)
+                            <option value="{{ $c['id'] }}" @selected(old('class_id') === $c['id'])>
+                                {{ $c['name'] }}{{ !empty($c['academic_year_name']) ? ' (' . $c['academic_year_name'] . ')' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('class_id')<p style="color: #dc2626; font-size: 0.75rem; margin-top: 0.25rem;">{{ $message }}</p>@enderror
+                </div>
+
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
                     <div>
                         <label for="birth_place" style="display: block; font-size: 0.8125rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Tempat Lahir</label>

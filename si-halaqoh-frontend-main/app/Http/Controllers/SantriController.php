@@ -7,6 +7,71 @@ use Illuminate\Http\Request;
 
 class SantriController extends Controller
 {
+    private function fetchClasses(): array
+    {
+        $classesRes = ApiService::getClasses(['limit' => 100]);
+        $classItems = $classesRes->successful() ? ($classesRes->json('data') ?? []) : [];
+
+        $yearsRes = ApiService::getAcademicYears(['limit' => 100]);
+        $yearItems = $yearsRes->successful() ? ($yearsRes->json('data') ?? []) : [];
+        $yearMap = [];
+        foreach ($yearItems as $y) {
+            if (isset($y['id'])) {
+                $yearMap[$y['id']] = $y['name'] ?? '';
+            }
+        }
+
+        $classes = [];
+        if (is_array($classItems)) {
+            foreach ($classItems as $c) {
+                if (isset($c['id'])) {
+                    $yearId = $c['academic_year_id'] ?? ($c['academic_year']['id'] ?? '');
+                    $yearName = $yearMap[$yearId] ?? '';
+                    $classes[] = [
+                        'id' => $c['id'],
+                        'name' => $c['name'] ?? '-',
+                        'level' => $c['level'] ?? '',
+                        'academic_year_id' => $yearId,
+                        'academic_year_name' => $yearName,
+                    ];
+                }
+            }
+        }
+
+        return $classes;
+    }
+
+    private function assignClassIfSelected(string $studentId, ?string $classId, array $classes): ?string
+    {
+        if (empty($classId)) {
+            return null;
+        }
+
+        $selectedClass = null;
+        foreach ($classes as $c) {
+            if (($c['id'] ?? '') === $classId) {
+                $selectedClass = $c;
+                break;
+            }
+        }
+
+        if (!$selectedClass || empty($selectedClass['academic_year_id'])) {
+            return 'Tahun ajaran untuk kelas terpilih tidak ditemukan.';
+        }
+
+        $res = ApiService::assignStudentClass($studentId, [
+            'class_id' => $classId,
+            'academic_year_id' => $selectedClass['academic_year_id'],
+            'start_date' => now()->toDateString(),
+        ]);
+
+        if ($res->successful()) {
+            return null;
+        }
+
+        return $res->json('message') ?? 'Data santri tersimpan, tetapi penempatan kelas gagal disimpan.';
+    }
+
     public function index(Request $request)
     {
         $response = ApiService::getStudents(['limit' => 100]);
@@ -50,10 +115,12 @@ class SantriController extends Controller
             }
         }
 
+        $classes = $this->fetchClasses();
         $editId = $request->query('edit');
 
         return view('data-master.santri', array_merge($this->getAuthUser(), [
             'santri' => $santri,
+            'classes' => $classes,
             'editId' => $editId,
             'editData' => $editId && isset($santri[$editId]) ? $santri[$editId] : null,
         ]));
@@ -66,6 +133,7 @@ class SantriController extends Controller
             'nis' => 'nullable|string|max:40',
             'nisn' => 'nullable|string|max:40',
             'gender' => 'required|in:LAKI_LAKI,PEREMPUAN',
+            'class_id' => 'nullable|string|max:64',
             'birth_place' => 'nullable|string|max:100',
             'birth_date' => 'nullable|date',
             'address' => 'nullable|string',
@@ -96,6 +164,15 @@ class SantriController extends Controller
         }
 
         if ($response->successful()) {
+            $createdId = $response->json('data.id') ?? $response->json('id');
+            if ($createdId && !empty($data['class_id'])) {
+                $classError = $this->assignClassIfSelected((string) $createdId, $data['class_id'], $this->fetchClasses());
+                if ($classError) {
+                    return redirect('/data-master/santri')
+                        ->with('sukses', 'Data santri berhasil disimpan.')
+                        ->withErrors(['class_id' => $classError]);
+                }
+            }
             return redirect('/data-master/santri')->with('sukses', 'Data santri berhasil disimpan melalui API backend.');
         }
 
@@ -110,6 +187,7 @@ class SantriController extends Controller
             'nis' => 'nullable|string|max:40',
             'nisn' => 'nullable|string|max:40',
             'gender' => 'required|in:LAKI_LAKI,PEREMPUAN',
+            'class_id' => 'nullable|string|max:64',
             'birth_place' => 'nullable|string|max:100',
             'birth_date' => 'nullable|date',
             'address' => 'nullable|string',
@@ -142,6 +220,14 @@ class SantriController extends Controller
         }
 
         if ($response->successful()) {
+            if (!empty($data['class_id'])) {
+                $classError = $this->assignClassIfSelected((string) $id, $data['class_id'], $this->fetchClasses());
+                if ($classError) {
+                    return redirect('/data-master/santri')
+                        ->with('sukses', 'Data santri berhasil diperbarui.')
+                        ->withErrors(['class_id' => $classError]);
+                }
+            }
             return redirect('/data-master/santri')->with('sukses', 'Data santri berhasil diperbarui melalui API backend.');
         }
 
