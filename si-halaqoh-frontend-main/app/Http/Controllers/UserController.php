@@ -40,10 +40,28 @@ class UserController extends Controller
             $editData = $users[$editId];
         }
 
+        // Tentukan role mana yang sudah terisi
+        $existingRoles = array_column($users, 'role');
+        $isEditing = $editId !== null;
+        $availableRoles = [
+            'GURU' => 'Guru',
+        ];
+
+        // Logika untuk menampilkan role Admin
+        if (!in_array('ADMIN', $existingRoles) || ($isEditing && $editData['role'] === 'ADMIN')) {
+            $availableRoles['ADMIN'] = 'Admin';
+        }
+
+        // Logika untuk menampilkan role Kepala Sekolah
+        if (!in_array('KEPALA', $existingRoles) || ($isEditing && $editData['role'] === 'KEPALA')) {
+            $availableRoles['KEPALA'] = 'Kepala Sekolah';
+        }
+
         return view('data-master.user', array_merge($this->getAuthUser(), [
             'users' => $users,
             'editId' => $editId,
             'editData' => $editData,
+            'availableRoles' => $availableRoles,
         ]));
     }
 

@@ -95,7 +95,13 @@ func (r *UserRepository) CountActiveAdmins(ctx context.Context) (int64, error) {
 }
 
 func (r *UserRepository) LockActiveAdmins(ctx context.Context) error {
-	var users []models.User
-	return r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("role = ? AND is_active = true", models.RoleAdmin).Order("id ASC").Find(&users).Error
+    var users []models.User
+    return r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+        Where("role = ? AND is_active = true", models.RoleAdmin).Order("id ASC").Find(&users).Error
+}
+
+func (r *UserRepository) CountByRole(ctx context.Context, role string) (int64, error) {
+    var count int64
+    err := r.db.WithContext(ctx).Model(&models.User{}).Where("role = ?", role).Count(&count).Error
+    return count, err
 }

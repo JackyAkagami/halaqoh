@@ -63,47 +63,6 @@ class AuthController extends Controller
         return back()->withErrors(['login' => $errorMsg])->withInput();
     }
 
-    public function quickLogin($role)
-    {
-        $role = strtolower($role);
-        $credentials = match ($role) {
-            'admin' => ['username' => 'admin', 'password' => 'admin1234'],
-            'guru' => ['username' => 'guru1', 'password' => 'guru1234'],
-            'kepsek', 'kepala' => ['username' => 'kepala', 'password' => 'kepala1234'],
-            default => null,
-        };
-
-        if (!$credentials) {
-            return redirect('/login')->withErrors(['login' => 'Peran tidak dikenali.']);
-        }
-
-        $response = ApiService::login($credentials['username'], $credentials['password']);
-
-        if ($response->successful()) {
-            $body = $response->json();
-            $data = $body['data'] ?? [];
-            $token = $data['access_token'] ?? null;
-            $user = $data['user'] ?? [];
-
-            Session::put('api_token', $token);
-            Session::put('user', $user);
-
-            $userRole = strtoupper($user['role'] ?? '');
-            if ($userRole === 'ADMIN') {
-                return redirect('/dashboard-admin');
-            } elseif ($userRole === 'GURU') {
-                return redirect('/dashboard-guru');
-            } elseif ($userRole === 'KEPALA') {
-                return redirect('/dashboard-kepsek');
-            }
-
-            return redirect('/dashboard-admin');
-        }
-
-        $errorMsg = $response->json('message') ?? 'Gagal login ke server API Backend. Pastikan backend Go sedang berjalan.';
-        return redirect('/login')->withErrors(['login' => $errorMsg]);
-    }
-
     public function logout()
     {
         Session::forget(['api_token', 'user']);

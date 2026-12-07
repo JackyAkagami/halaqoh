@@ -69,9 +69,9 @@
                     <label for="role" style="display: block; font-size: 0.8125rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Peran (Role) <span style="color: #dc2626;">*</span></label>
                     <select id="role" name="role" x-model="selectedRole" required
                         style="width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; font-size: 0.875rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background-color: #ffffff;">
-                        <option value="GURU">Guru / Pengampu Halaqoh</option>
-                        <option value="ADMIN">Admin / Tata Usaha</option>
-                        <option value="KEPALA">Kepala Sekolah</option>
+                        @foreach ($availableRoles as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
                     </select>
                 </div>
 

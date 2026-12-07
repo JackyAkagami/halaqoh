@@ -288,6 +288,16 @@ class ApiService
         return self::client()->post('/assessment-categories', $data);
     }
 
+    public static function updateAssessmentCategory(string $id, array $data)
+    {
+        return self::client()->put("/assessment-categories/{$id}", $data);
+    }
+
+    public static function deleteAssessmentCategory(string $id)
+    {
+        return self::client()->delete("/assessment-categories/{$id}");
+    }
+
     public static function createAssessment(array $data)
     {
         return self::client()->post('/assessments', $data);

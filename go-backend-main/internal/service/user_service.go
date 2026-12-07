@@ -36,9 +36,21 @@ func (s *UserService) Create(ctx context.Context, actor Actor, cmd UserCommand) 
 	}
 	cmd.normalize()
 	if err := cmd.validate(true); err != nil {
-		return nil, err
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(cmd.Password), bcrypt.DefaultCost)
+        return nil, err
+    }
+
+    // Cek apakah role Admin atau Kepala Sekolah sudah ada
+    if cmd.Role == models.RoleAdmin || cmd.Role == models.RoleKepala {
+        count, err := s.repos.Users.CountByRole(ctx, cmd.Role)
+        if err != nil {
+            return nil, err
+        }
+        if count > 0 {
+            return nil, ErrConflict
+        }
+    }
+
+    hash, err := bcrypt.GenerateFromPassword([]byte(cmd.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
 	}

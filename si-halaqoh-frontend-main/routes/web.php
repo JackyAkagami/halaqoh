@@ -24,7 +24,6 @@ Route::redirect('/', '/login');
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
-Route::get('/login/quick/{role}', [AuthController::class, 'quickLogin']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(\App\Http\Middleware\EnsureApiAuthenticated::class)->group(function () {
@@ -63,6 +62,12 @@ Route::middleware(\App\Http\Middleware\EnsureApiAuthenticated::class)->group(fun
     Route::post('/data-master/materi', [MateriController::class, 'store']);
     Route::put('/data-master/materi/{id}', [MateriController::class, 'update']);
     Route::delete('/data-master/materi/{id}', [MateriController::class, 'destroy']);
+
+    Route::get('/data-master/jenis-penilaian', [AssessmentCategoryController::class, 'index']);
+    Route::post('/data-master/jenis-penilaian', [AssessmentCategoryController::class, 'store']);
+    Route::put('/data-master/jenis-penilaian/{id}', [AssessmentCategoryController::class, 'update']);
+    Route::delete('/data-master/jenis-penilaian/{id}', [AssessmentCategoryController::class, 'destroy']);
+
 
     Route::get('/data-master/halaqoh', [HalaqohController::class, 'index']);
     Route::post('/data-master/halaqoh', [HalaqohController::class, 'store']);

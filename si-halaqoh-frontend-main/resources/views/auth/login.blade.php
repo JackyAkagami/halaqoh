@@ -41,15 +41,6 @@
             </form>
         </div>
 
-        <div class="mt-6 text-center text-sm text-gray-500">
-            <p class="mb-2">Mode demo, masuk sebagai:</p>
-            <div class="flex flex-wrap justify-center gap-2">
-                <a href="/login/quick/admin" class="px-4 py-2 rounded-lg border border-gray-300 bg-white hover:border-blue-400 font-medium text-gray-700">Admin</a>
-                <a href="/login/quick/guru" class="px-4 py-2 rounded-lg border border-gray-300 bg-white hover:border-blue-400 font-medium text-gray-700">Guru</a>
-                <a href="/login/quick/kepsek" class="px-4 py-2 rounded-lg border border-gray-300 bg-white hover:border-blue-400 font-medium text-gray-700">Kepala Sekolah</a>
-            </div>
-            <p class="text-xs text-gray-400 mt-3">Akun bawaan: <b>admin / admin1234</b> &bull; <b>guru1 / guru1234</b> &bull; <b>kepala / kepala1234</b></p>
-        </div>
     </div>
 </body>
 </html>
