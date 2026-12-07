@@ -124,7 +124,10 @@ trait ResolvesHalaqohContext
         }
 
         // Halaqoh yang dinonaktifkan admin tidak muncul lagi di halaman kerja (riwayatnya tetap tersimpan).
-        return array_values(array_filter($groups, fn ($g) => !empty($g['id']) && ($g['is_active'] ?? true) !== false));
+        return array_map(
+            fn ($g) => \App\Support\PengujiHalaqoh::terapkan($g),
+            array_values(array_filter($groups, fn ($g) => !empty($g['id']) && ($g['is_active'] ?? true) !== false))
+        );
     }
 
     /** Kelompok terpilih dari query string; jika tidak valid, kelompok pertama. */

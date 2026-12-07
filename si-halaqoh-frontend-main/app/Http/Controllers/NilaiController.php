@@ -18,53 +18,45 @@ class NilaiController extends Controller
         return $n == floor($n) ? (int) $n : $n;
     }
 
-    /** Jenis penilaian (kategori) yang aktif. */
+    /**
+     * Jenis penilaian = lima aspek rapor Munaqosyah (Munaqosyah::ASPEK): urut, berlabel, dan berbobot sama
+     * dengan rapor. Dicocokkan lewat KODE kategori, jadi kategori lain di database (misal Bacaan Terakhir)
+     * tidak muncul di form ini.
+     */
     private function categories(): array
     {
-        $all = $this->fetchAll(fn ($p) => ApiService::getAssessmentCategories($p));
-        return array_values(array_filter($all, fn ($c) => !empty($c['id']) && ($c['is_active'] ?? true)));
+        $byCode = [];
+        foreach ($this->fetchAll(fn ($p) => ApiService::getAssessmentCategories($p)) as $c) {
+            $kode = $c['code'] ?? null;
+            if (empty($c['id']) || !$kode || !isset(Munaqosyah::ASPEK[$kode]) || !($c['is_active'] ?? true)) {
+                continue;
+            }
+            $byCode[$kode] = $c;
+        }
+
+        $out = [];
+        foreach (Munaqosyah::ASPEK as $kode => $aspek) {
+            if (isset($byCode[$kode])) {
+                $c = $byCode[$kode];
+                $c['name'] = $aspek['label'];
+                $c['bobot'] = $aspek['bobot'];
+                $out[] = $c;
+            }
+        }
+        return $out;
     }
 
-    /**
-     * Guru yang dapat dipilih sebagai penguji, dari API guru. Backend hanya mengizinkan Admin dan Kepala
-     * Sekolah melihat daftar semua guru; bila akun ini ditolak, tersisa guru pembimbing halaqoh yang dipilih.
-     *
-     * @return array{opsi: array<string,string>, terbatas: bool} opsi = id guru => nama
-     */
-    private function pengujiOptions(array $group): array
+    /** Label aspek rapor yang belum ada di database (seed backend belum dijalankan ulang). */
+    private function aspekHilang(array $categories): array
     {
-        $opsi = [];
-        foreach ($this->fetchAll(fn ($p) => ApiService::getTeachers($p)) as $t) {
-            if (!empty($t['id'])) {
-                $opsi[$t['id']] = $t['full_name'] ?? '-';
+        $ada = array_column($categories, 'code');
+        $hilang = [];
+        foreach (Munaqosyah::ASPEK as $kode => $aspek) {
+            if (!in_array($kode, $ada, true)) {
+                $hilang[] = $aspek['label'];
             }
         }
-
-        $terbatas = false;
-        if (!$opsi) {
-            $terbatas = true;
-            if (!empty($group['teacher_id'])) {
-                $res = ApiService::getTeacher($group['teacher_id']);
-                if ($res->successful() && $res->json('data.full_name')) {
-                    $opsi[$group['teacher_id']] = $res->json('data.full_name');
-                }
-            }
-        }
-
-        uasort($opsi, 'strcasecmp');
-
-        return ['opsi' => $opsi, 'terbatas' => $terbatas];
-    }
-
-    /** Pilihan awal: isian sebelumnya, lalu pilihan di URL, lalu penguji terakhir yang dipakai, lalu guru halaqoh. */
-    private function pengujiDefault(array $opsi, array $group, ?string $dariUrl): ?string
-    {
-        foreach ([old('penguji_id'), $dariUrl, session('penguji_id'), $group['teacher_id'] ?? null] as $kandidat) {
-            if ($kandidat && isset($opsi[$kandidat])) {
-                return $kandidat;
-            }
-        }
-        return array_key_first($opsi);
+        return $hilang;
     }
 
     /** Nilai yang sudah ada untuk satu kelompok pada semester kelompok itu. */
@@ -88,14 +80,14 @@ class NilaiController extends Controller
         $categoryId = $request->query('category_id');
         $category = collect($categories)->firstWhere('id', $categoryId) ?? ($categories[0] ?? null);
 
+        $aspekHilang = $this->aspekHilang($categories);
         $santri = [];
         $riwayat = [];
-        $penguji = ['opsi' => [], 'terbatas' => false];
-        $pengujiDefault = null;
+        $pengujiNama = null;
 
         if ($selected) {
-            $penguji = $this->pengujiOptions($selected);
-            $pengujiDefault = $this->pengujiDefault($penguji['opsi'], $selected, $request->query('penguji_id'));
+            // Guru penguji ditetapkan Admin per halaqoh (Data Halaqoh), bukan dipilih saat input nilai.
+            $pengujiNama = $selected['penguji_nama'] ?? null;
 
             $members = $this->membersOf($selected['id']);
 
@@ -127,7 +119,9 @@ class NilaiController extends Controller
             // Riwayat mengikuti jenis penilaian yang dipilih; ?semua=1 menampilkan semua jenis sekaligus.
             $raw = array_slice(array_values(array_filter(
                 $semesterAssessments,
-                fn ($a) => $semuaJenis || ($category && ($a['assessment_category_id'] ?? null) === $category['id'])
+                fn ($a) => $semuaJenis
+                    ? in_array($a['assessment_category_id'] ?? null, array_column($categories, 'id'), true)
+                    : ($category && ($a['assessment_category_id'] ?? null) === $category['id'])
             )), 0, 50);
 
             $known = [];
@@ -168,9 +162,8 @@ class NilaiController extends Controller
             'maxScore' => $category ? $this->fmt((float) ($category['max_score'] ?? 100)) : 100,
             'santri' => $santri,
             'riwayat' => $riwayat,
-            'pengujiOpsi' => $penguji['opsi'],
-            'pengujiTerbatas' => $penguji['terbatas'],
-            'pengujiDefault' => $pengujiDefault,
+            'aspekHilang' => $aspekHilang,
+            'pengujiNama' => $pengujiNama,
         ]));
     }
 
@@ -179,7 +172,6 @@ class NilaiController extends Controller
         $data = $request->validate([
             'halaqoh_id' => 'required|uuid',
             'assessment_category_id' => 'required|uuid',
-            'penguji_id' => 'required|uuid',
             'nilai' => 'required|array',
             'nilai.*' => 'nullable|integer|min:0|max:100',
         ]);
@@ -194,11 +186,9 @@ class NilaiController extends Controller
             return back()->withErrors(['error' => 'Jenis penilaian tidak valid.']);
         }
 
-        $pengujiNama = $this->pengujiOptions($group)['opsi'][$data['penguji_id'] ?? ''] ?? null;
-        if ($pengujiNama === null) {
-            return back()->withInput()->withErrors(['error' => 'Guru penguji tidak valid. Pilih guru dari daftar.']);
-        }
-        $catatan = Munaqosyah::catatanPenguji($pengujiNama);
+        // Nama penguji dicatat pada setiap nilai; bila Admin belum menetapkannya, nilai tetap disimpan tanpa penguji.
+        $pengujiNama = $group['penguji_nama'] ?? null;
+        $catatan = $pengujiNama ? Munaqosyah::catatanPenguji($pengujiNama) : 'Penilaian rutin';
 
         $memberNames = [];
         foreach ($this->membersOf($group['id']) as $m) {
@@ -291,7 +281,6 @@ class NilaiController extends Controller
         $redirect = redirect('/guru/nilai?' . http_build_query([
             'halaqoh_id' => $group['id'],
             'category_id' => $category['id'],
-            'penguji_id' => $data['penguji_id'],
         ]));
 
         if ($created + $updated + $unchanged === 0) {
@@ -311,10 +300,7 @@ class NilaiController extends Controller
             $parts[] = $unchanged . ' tidak berubah';
         }
 
-        // Ingat penguji terakhir supaya tidak perlu memilih ulang tiap jenis penilaian.
-        session()->put('penguji_id', $data['penguji_id']);
-
-        $redirect = $redirect->with('sukses', 'Nilai ' . ($category['name'] ?? '') . ' ' . $group['name'] . ' tersimpan (' . implode(', ', $parts) . '), penguji: ' . $pengujiNama . '.');
+        $redirect = $redirect->with('sukses', 'Nilai ' . ($category['name'] ?? '') . ' ' . $group['name'] . ' tersimpan (' . implode(', ', $parts) . ')' . ($pengujiNama ? ', penguji: ' . $pengujiNama : '') . '.');
 
         return $errors ? $redirect->withErrors(['error' => $errors]) : $redirect;
     }

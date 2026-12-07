@@ -52,48 +52,49 @@
             </div>
         </div>
 
+        @if(count($aspekHilang) > 0)
+            <div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+                <p class="font-medium">Aspek rapor berikut belum ada di sistem: {{ implode(', ', $aspekHilang) }}.</p>
+                <p class="mt-1">Minta Admin membuka menu Jenis Penilaian lalu klik <strong>Sinkronkan Aspek Rapor</strong>.</p>
+            </div>
+        @endif
+
         @if(count($santri) === 0)
             <div class="bg-white border border-gray-200 rounded-xl p-8 text-center">
                 <p class="text-gray-500">Belum ada santri di {{ $selectedGroup['name'] }}. Hubungi Admin untuk menambahkan santri ke kelompok ini.</p>
             </div>
         @elseif(!$selectedCategory)
             <div class="bg-white border border-gray-200 rounded-xl p-8 text-center">
-                <p class="text-gray-500">Belum ada jenis penilaian aktif. Hubungi Admin untuk menambahkannya.</p>
+                <p class="text-gray-500">Aspek penilaian rapor belum ada di sistem. Minta Admin membuka menu Jenis Penilaian dan klik Sinkronkan Aspek Rapor.</p>
             </div>
         @else
-            {{-- Guru penguji: dikirim bersama form simpan lewat atribut form="form-nilai" (select ini sengaja
-                 diletakkan di bagian atas, di luar elemen form simpan). --}}
-            <div class="bg-white border border-gray-200 rounded-xl p-5 mb-4">
-                <label for="penguji_id" class="block text-sm font-medium mb-1.5">Guru Penguji</label>
-                @if(count($pengujiOpsi) > 0)
-                    <select id="penguji_id" name="penguji_id" form="form-nilai" required
-                        class="w-full sm:w-72 px-3 py-2.5 text-base border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                        @foreach($pengujiOpsi as $idGuru => $namaGuru)
-                            <option value="{{ $idGuru }}" @selected($idGuru === $pengujiDefault)>{{ $namaGuru }}</option>
-                        @endforeach
-                    </select>
-                    <p class="mt-2 text-sm text-gray-500">Nama penguji dicatat pada setiap nilai yang disimpan dan tampil di rapor.</p>
-                    @if($pengujiTerbatas)
-                        <p class="mt-1 text-sm text-amber-700">Daftar semua guru hanya dapat dimuat oleh akun Admin atau Kepala Sekolah, jadi di sini hanya guru pembimbing halaqoh ini yang tersedia.</p>
-                    @endif
-                @else
-                    <p class="text-sm text-red-600">Daftar guru tidak dapat dimuat, sehingga nilai belum bisa disimpan. Hubungi Admin.</p>
-                @endif
-            </div>
-
             {{-- Pemilih jenis penilaian: form GET tersendiri (sama seperti pemilih halaqoh), sehingga ganti jenis
                  selalu memuat ulang halaman dengan data jenis itu, dan tidak ikut terkirim saat menyimpan nilai. --}}
             <form method="GET" action="/guru/nilai" class="bg-white border border-gray-200 rounded-xl p-5 mb-4">
                 <input type="hidden" name="halaqoh_id" value="{{ $selectedGroup['id'] }}">
-                <label for="category_id" class="block text-sm font-medium mb-1.5">Jenis Penilaian</label>
-                <select id="category_id" name="category_id" onchange="(function (f) { var p = document.getElementById('penguji_id'); if (p) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'penguji_id'; h.value = p.value; f.appendChild(h); } f.submit(); })(this.form)"
-                    class="w-full sm:w-72 px-3 py-2.5 text-base border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                    @foreach($categories as $c)
-                        <option value="{{ $c['id'] }}" @selected($c['id'] === $selectedCategory['id'])>{{ $c['name'] }}@if((float) ($c['max_score'] ?? 100) !== 100.0) (maks {{ rtrim(rtrim(number_format((float) $c['max_score'], 2, '.', ''), '0'), '.') }})@endif</option>
-                    @endforeach
-                </select>
+                <div class="flex flex-col sm:flex-row gap-4">
+                    <div class="sm:w-80">
+                        <label for="category_id" class="block text-sm font-medium mb-1.5">Jenis Penilaian (Aspek)</label>
+                        <select id="category_id" name="category_id" onchange="this.form.submit()"
+                            class="w-full px-3 py-2.5 text-base border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                            @foreach($categories as $c)
+                                <option value="{{ $c['id'] }}" @selected($c['id'] === $selectedCategory['id'])>{{ $c['name'] }} (bobot {{ $c['bobot'] }}%)</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="sm:w-80">
+                        <p class="block text-sm font-medium mb-1.5">Guru Penguji</p>
+                        @if($pengujiNama)
+                            <div class="w-full px-3 py-2.5 text-base border border-gray-200 rounded-lg bg-gray-50 text-gray-800">{{ $pengujiNama }}</div>
+                            <p class="mt-1 text-xs text-gray-500">Ditetapkan Admin di Data Halaqoh.</p>
+                        @else
+                            <div class="w-full px-3 py-2.5 text-base border border-amber-200 rounded-lg bg-amber-50 text-amber-800">Belum diatur</div>
+                            <p class="mt-1 text-xs text-amber-700">Minta Admin memilih guru penguji di Data Halaqoh. Nilai tetap bisa disimpan, tapi penguji belum tercatat di rapor.</p>
+                        @endif
+                    </div>
+                </div>
                 <noscript><button type="submit" class="mt-2 px-3 py-2 text-sm border border-gray-300 rounded-lg">Tampilkan</button></noscript>
-                <p class="mt-2 text-sm text-gray-500">Setiap santri punya satu nilai per jenis penilaian per semester. Menyimpan ulang akan memperbarui nilai sebelumnya.@if($maxScore != 100) Nilai maksimal jenis ini: <strong>{{ $maxScore }}</strong>.@endif</p>
+                <p class="mt-2 text-sm text-gray-500">Setiap santri punya satu nilai per aspek per semester. Menyimpan ulang akan memperbarui nilai sebelumnya. Guru penguji dicatat pada setiap nilai dan tampil di rapor.@if($maxScore != 100) Nilai maksimal aspek ini: <strong>{{ $maxScore }}</strong>.@endif</p>
             </form>
 
             <form id="form-nilai" method="POST" action="/guru/nilai" autocomplete="off" class="space-y-4">

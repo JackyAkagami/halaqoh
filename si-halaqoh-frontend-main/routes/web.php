@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AssessmentCategoryController;
 use App\Http\Controllers\GuruDashboardController;
 use App\Http\Controllers\HalaqohMemberController;
 use App\Http\Controllers\AcademicController;
@@ -65,9 +66,9 @@ Route::middleware(\App\Http\Middleware\EnsureApiAuthenticated::class)->group(fun
 
     Route::get('/data-master/jenis-penilaian', [AssessmentCategoryController::class, 'index']);
     Route::post('/data-master/jenis-penilaian', [AssessmentCategoryController::class, 'store']);
-    Route::put('/data-master/jenis-penilaian/{id}', [AssessmentCategoryController::class, 'update']);
-    Route::delete('/data-master/jenis-penilaian/{id}', [AssessmentCategoryController::class, 'destroy']);
-
+    Route::post('/data-master/jenis-penilaian/sinkron-aspek', [AssessmentCategoryController::class, 'sinkronAspek']);
+    Route::put('/data-master/jenis-penilaian/{id}', [AssessmentCategoryController::class, 'update'])->whereUuid('id');
+    Route::delete('/data-master/jenis-penilaian/{id}', [AssessmentCategoryController::class, 'destroy'])->whereUuid('id');
 
     Route::get('/data-master/halaqoh', [HalaqohController::class, 'index']);
     Route::post('/data-master/halaqoh', [HalaqohController::class, 'store']);

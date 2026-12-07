@@ -87,7 +87,8 @@ class KepsekController extends Controller
             'namaHalaqoh' => $halaqoh['name'] ?? null,
             'namaGuru' => $halaqoh ? $this->namaGuru($halaqoh) : null,
             'waktuMunaqosyah' => $info['waktu'],
-            'namaPenguji' => $info['penguji'],
+            // Penguji yang tercatat pada nilai lebih utama; bila belum ada, pakai penguji yang ditetapkan Admin pada halaqoh.
+            'namaPenguji' => $info['penguji'] ?? ($halaqoh['penguji_nama'] ?? null),
             'tanggalCetak' => Munaqosyah::tanggal(date('Y-m-d')),
             'kotaCetak' => Munaqosyah::KOTA_CETAK,
             'judul' => Munaqosyah::JUDUL,
@@ -226,7 +227,7 @@ class KepsekController extends Controller
 
         foreach ($groups as $g) {
             if (collect($this->membersOf($g['id']))->contains('student_id', $studentId)) {
-                return $g;
+                return \App\Support\PengujiHalaqoh::terapkan($g);
             }
         }
         return null;

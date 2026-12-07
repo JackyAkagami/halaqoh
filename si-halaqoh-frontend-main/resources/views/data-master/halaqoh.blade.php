@@ -71,6 +71,23 @@
                 @endif
 
                 <div>
+                    <label for="penguji" style="display: block; font-size: 0.8125rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Guru Penguji <span style="color: #dc2626;">*</span></label>
+                    @if(count($daftarGuru) > 0)
+                        <select id="penguji" name="penguji" required
+                            style="width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; font-size: 0.875rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background-color: #fff;">
+                            <option value="">-- Pilih Guru Penguji --</option>
+                            @foreach($daftarGuru as $gId => $gNama)
+                                <option value="{{ $gId }}" @selected(old('penguji', $editData['penguji_id'] ?? '') === $gId)>{{ $gNama }}</option>
+                            @endforeach
+                        </select>
+                        <p style="font-size: 0.75rem; color: #9ca3af; margin: 0.25rem 0 0 0;">Guru yang menguji santri halaqoh ini. Namanya otomatis dicatat pada nilai dan dicetak di rapor.</p>
+                    @else
+                        <p style="font-size: 0.75rem; color: #dc2626;">Belum ada guru di database. Buat data guru terlebih dahulu.</p>
+                    @endif
+                    @error('penguji')<p style="color: #dc2626; font-size: 0.75rem; margin-top: 0.25rem;">{{ $message }}</p>@enderror
+                </div>
+
+                <div>
                     <label for="materi" style="display: block; font-size: 0.8125rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Deskripsi / Materi Halaqoh <span style="font-weight: 400; color: #9ca3af;">(opsional)</span></label>
                     <textarea id="materi" name="materi" rows="3" placeholder="Contoh: Tahsin & Tahfidz Juz 30 / Iqra Jilid 1-3"
                         style="width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; font-size: 0.875rem; border: 1px solid #d1d5db; border-radius: 0.5rem;">{{ old('materi', $editData['materi'] ?? '') }}</textarea>
@@ -103,6 +120,7 @@
                             <tr style="background-color: #f9fafb; color: #4b5563; text-transform: uppercase; font-size: 0.6875rem; letter-spacing: 0.05em; border-top: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb;">
                                 <th style="padding: 0.75rem 0.5rem;">Nama Halaqoh</th>
                                 <th style="padding: 0.75rem 0.5rem;">Guru Pembimbing</th>
+                                <th style="padding: 0.75rem 0.5rem;">Guru Penguji</th>
                                 <th style="padding: 0.75rem 0.5rem;">Deskripsi / Materi</th>
                                 <th style="padding: 0.75rem 0.5rem; text-align: center;">Status</th>
                                 <th style="padding: 0.75rem 0.5rem; text-align: right;">Aksi</th>
@@ -113,6 +131,7 @@
                                 <tr style="border-bottom: 1px solid #f3f4f6;">
                                     <td style="padding: 0.75rem 0.5rem; font-weight: 600; color: #111827;">{{ $h['nama'] }}</td>
                                     <td style="padding: 0.75rem 0.5rem; color: #374151;">{{ $h['guru'] ?: '-' }}</td>
+                                    <td style="padding: 0.75rem 0.5rem; color: {{ $h['penguji'] ? '#374151' : '#b45309' }};">{{ $h['penguji'] ?: 'Belum diatur' }}</td>
                                     <td style="padding: 0.75rem 0.5rem; color: #4b5563; max-width: 220px; overflow: hidden; text-overflow: ellipsis;" title="{{ $h['materi'] }}">{{ $h['materi'] ?: '-' }}</td>
                                     <td style="padding: 0.75rem 0.5rem; text-align: center;">
                                         @if($h['is_active'])

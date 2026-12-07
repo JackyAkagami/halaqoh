@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ResolvesHalaqohContext;
 use App\Services\ApiService;
+use App\Support\PengujiHalaqoh;
 use Illuminate\Http\Request;
 
 class HalaqohController extends Controller
@@ -21,6 +22,20 @@ class HalaqohController extends Controller
         return [$yearId, $yearName ?? 'Aktif', $semesterId, $semesterName ?? 'Semester 1'];
     }
 
+    /** Semua guru (id => nama), untuk pilihan guru pembimbing dan guru penguji. */
+    private function daftarGuru(): array
+    {
+        $list = [];
+        foreach ($this->fetchAll(fn ($p) => ApiService::getTeachers($p)) as $t) {
+            if (!empty($t['id'])) {
+                $list[$t['id']] = $t['full_name'] ?? '-';
+            }
+        }
+        uasort($list, 'strcasecmp');
+
+        return $list;
+    }
+
     public function index(Request $request)
     {
         [$yearId, $yearName, $semesterId, $semesterName] = $this->getContext();
@@ -36,13 +51,7 @@ class HalaqohController extends Controller
         }
 
         // Ambil data guru
-        $teachersRes = ApiService::getTeachers(['limit' => 100]);
-        $teacherList = [];
-        if ($teachersRes->successful()) {
-            foreach ($teachersRes->json('data') ?? [] as $t) {
-                $teacherList[$t['id']] = $t['full_name'];
-            }
-        }
+        $teacherList = $this->daftarGuru();
 
         $items = $response->successful() ? ($response->json('data') ?? []) : [];
 
@@ -58,12 +67,18 @@ class HalaqohController extends Controller
                         $teacherName = $teacherList[$tId];
                     }
 
+                    // Guru penguji disimpan sebagai penanda di akhir deskripsi (lihat PengujiHalaqoh).
+                    $deskripsi = PengujiHalaqoh::pisah($item['description'] ?? '');
+                    $pengujiId = $deskripsi['id'];
+
                     $halaqoh[$item['id']] = [
                         'id' => $item['id'],
                         'nama' => $item['name'] ?? '-',
-                        'materi' => $item['description'] ?? '-',
+                        'materi' => $deskripsi['materi'],
                         'teacher_id' => $tId,
                         'guru' => $teacherName,
+                        'penguji_id' => $pengujiId,
+                        'penguji' => $pengujiId ? ($teacherList[$pengujiId] ?? $deskripsi['nama'] ?? '-') : null,
                         'is_active' => isset($item['is_active']) ? (bool)$item['is_active'] : true,
                     ];
                 }
@@ -87,16 +102,21 @@ class HalaqohController extends Controller
             'nama' => 'required|string|max:120',
             'materi' => 'nullable|string',
             'guru' => 'required|string',
+            'penguji' => 'required|uuid',
         ]);
+
+        $daftarGuru = $this->daftarGuru();
+        if (!isset($daftarGuru[$data['penguji']])) {
+            return redirect('/data-master/halaqoh')->withInput()->withErrors(['penguji' => 'Guru penguji tidak ditemukan. Pilih guru dari daftar yang tersedia.']);
+        }
 
         [$yearId, , $semesterId] = $this->getContext();
 
         $teacherId = $data['guru'];
         if (!preg_match('/^[0-9a-fA-F-]{36}$/', $teacherId)) {
-            $teachersRes = ApiService::getTeachers(['limit' => 100]);
-            foreach ($teachersRes->json('data') ?? [] as $t) {
-                if (strcasecmp($t['full_name'], $data['guru']) === 0) {
-                    $teacherId = $t['id'];
+            foreach ($daftarGuru as $gId => $gNama) {
+                if (strcasecmp($gNama, $data['guru']) === 0) {
+                    $teacherId = $gId;
                     break;
                 }
             }
@@ -111,7 +131,7 @@ class HalaqohController extends Controller
             'teacher_id' => $teacherId,
             'academic_year_id' => $yearId,
             'semester_id' => $semesterId,
-            'description' => $data['materi'] ?? '',
+            'description' => PengujiHalaqoh::gabung($data['materi'] ?? '', $data['penguji'], $daftarGuru[$data['penguji']]),
         ]);
 
         if ($response->successful()) {
@@ -127,11 +147,17 @@ class HalaqohController extends Controller
         $data = $request->validate([
             'nama' => 'required|string|max:120',
             'materi' => 'nullable|string',
+            'penguji' => 'required|uuid',
         ]);
+
+        $daftarGuru = $this->daftarGuru();
+        if (!isset($daftarGuru[$data['penguji']])) {
+            return redirect('/data-master/halaqoh?edit=' . $id)->withInput()->withErrors(['penguji' => 'Guru penguji tidak ditemukan. Pilih guru dari daftar yang tersedia.']);
+        }
 
         $response = ApiService::updateHalaqoh($id, [
             'name' => $data['nama'],
-            'description' => $data['materi'] ?? '',
+            'description' => PengujiHalaqoh::gabung($data['materi'] ?? '', $data['penguji'], $daftarGuru[$data['penguji']]),
         ]);
 
         if ($response->successful()) {
