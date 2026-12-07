@@ -13,7 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"halaqoh-api/internal/config"
 	"halaqoh-api/internal/database"
 	"halaqoh-api/internal/handler"
@@ -21,6 +20,8 @@ import (
 	"halaqoh-api/internal/routes"
 	"halaqoh-api/internal/service"
 	"halaqoh-api/pkg/jwt"
+
+	"github.com/gin-gonic/gin"
 )
 
 func main() {
@@ -45,7 +46,7 @@ func run() error {
 		return fmt.Errorf("APP_ENV must be development, test, or production")
 	}
 
-	port := envOr("APP_PORT", "8080")
+	port := envOr("PORT", envOr("APP_PORT", "8080"))
 	portNumber, err := strconv.Atoi(port)
 	if err != nil || portNumber < 1 || portNumber > 65535 {
 		return fmt.Errorf("APP_PORT must be an integer between 1 and 65535")
