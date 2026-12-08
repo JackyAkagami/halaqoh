@@ -9,7 +9,7 @@ namespace App\Support;
 final class KopSurat
 {
     public const BARIS_ATAS = 'KEMENTERIAN AGAMA REPUBLIK INDONESIA';
-    public const NAMA = 'MIS ASAADATUL ABADIYAH';
+    public const NAMA = 'MI ASAADATUL ABADIYAH';
     public const ALAMAT = 'JL. TANJUNG DUREN DALAM IV/25 RT 004/003';
     public const WILAYAH = 'Kecamatan Grogol Petamburan, Kota Adm. Jakarta Barat - Dki Jakarta';
 
